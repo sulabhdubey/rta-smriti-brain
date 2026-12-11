@@ -10,6 +10,9 @@
     "poster": "remotion still src/index.jsx RtaSmritiLaunch out/rta-smriti-v1.0.2-product-demo-poster.png --frame 1690"
   },
   "overrides": {
+    "@remotion/renderer": {
+      "ws": "8.23.0"
+    },
     "zod": "4.6.6"
   },
   "dependencies": {

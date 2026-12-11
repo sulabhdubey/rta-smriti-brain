@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0-alpha.14] - 2026-12-12
+
+- Check project freshness, evidence coverage and checkpoint integrity before resuming work.
+- Reconcile local acceptance ledgers, recorded job outcomes and reviewed work items.
+- Seal new checkpoints with versioned private handoffs and block stale automatic delivery.
+- Rank operational sources and measure local recall. MCP relevance now uses visible evidence only.
+- Upgrade, rollback and reupgrade checks use the pinned alpha.13 baseline.
+
 ## [1.1.0-alpha.13] - 2026-11-07
 
 ### Fixed

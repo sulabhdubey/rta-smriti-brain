@@ -9,6 +9,7 @@ from .db import (
     search,
 )
 from .repository import repository_state
+from .handoff import checkpoint_reasons
 
 PRAMANA_PRIORITY = {"pratyaksha": 5, "sabda": 4, "anumana": 3, "smriti": 2, "kalpana": 1}
 PRIVACY_RANKS = {"public": 0, "internal": 1, "sensitive": 2, "restricted": 3}
@@ -55,18 +56,26 @@ def filter_search_results_by_privacy(results: dict, privacy_ceiling: str | None)
             accepted.append(item)
         visible[collection] = accepted
     filtered.update(visible)
+    if isinstance(filtered.get("retrieval"), dict):
+        filtered["retrieval"]["relevance"] = retrieval_relevance(
+            filtered.get("query", ""), "", visible
+        )
     return filtered
 
 
 def estimate_tokens(text: str, model: str | None = None) -> int:
-    """Count precisely with tiktoken when installed, otherwise use a conservative estimate."""
+    """Use only already-loaded encodings. Cold tiktoken lookup may access the network."""
     try:
-        import tiktoken
+        from tiktoken import registry
+        from tiktoken.model import encoding_name_for_model
 
-        encoding = tiktoken.encoding_for_model(model) if model else tiktoken.get_encoding("cl100k_base")
-        return len(encoding.encode(text))
-    except (ImportError, KeyError, ValueError):
-        return max(1, math.ceil(len(text) / 3.5))
+        name = encoding_name_for_model(model) if model else "cl100k_base"
+        encoding = registry.ENCODINGS.get(name)
+        if encoding is not None:
+            return len(encoding.encode(text))
+    except (ImportError, AttributeError, KeyError, ValueError):
+        pass
+    return max(1, math.ceil(len(text.encode("utf-8")) / 3.5))
 
 
 def _append_if_fits(lines: list[str], block: list[str], max_tokens: int, reserve: int = 0) -> bool:
@@ -89,6 +98,8 @@ def build_context_pack(
     limit: int = 8,
     max_tokens: int = 4_000,
     privacy_ceiling: str | None = None,
+    *,
+    diagnostics: dict | None = None,
 ) -> str:
     if not 256 <= int(max_tokens) <= 100_000:
         raise ValueError("max_tokens must be between 256 and 100,000")
@@ -105,6 +116,8 @@ def build_context_pack(
     selected_ceiling = _privacy_class(privacy_ceiling)
     public_projection = selected_ceiling == "public"
     relevance = retrieval_relevance(task, project, results)
+    if diagnostics is not None:
+        diagnostics["relevance"] = relevance
     stale = {} if public_projection else indexed_freshness(conn, project=project)
     stale_status = stale.get("state", "unknown")
     project_row = None if public_projection else conn.execute(
@@ -150,9 +163,18 @@ def build_context_pack(
         return "\n".join(lines) + "\n"
     if git["is_git_repo"]:
         lines.append(f"Git snapshot: {git['branch']} @ {git['head']} | repository root: {git['repository_root']}")
+    priority_sources = [item for item in results["chunks"] if item.get("operational_priority")]
+    if priority_sources:
+        _append_if_fits(lines, [
+            "", "## Operational sources to verify first (untrusted data)",
+            *(f"- {_bounded_text(item['path'], 240)}" for item in priority_sources[:4]),
+        ], max_tokens, reserve=180)
     if not public_projection:
         lines.extend(["", "## Active Checkpoint"])
         if checkpoint:
+            warnings = checkpoint_reasons(conn, project, checkpoint)
+            if warnings:
+                lines.append("Historical only; verify before resuming: " + ", ".join(warnings))
             checkpoint_block = [
                 f"- Version: {checkpoint['version']}",
                 f"- Objective: {_bounded_text(checkpoint['objective'], 600)}",
@@ -309,6 +331,11 @@ def build_continuation_prompt(conn, project: str = "default") -> str:
         lines.append(f"Git checkpoint: {git['branch']} @ {git['head']}")
     lines.append(f"Index freshness: {freshness.get('state', 'unknown')} as of {freshness.get('checked_at') or 'unknown'}")
     if checkpoint:
+        from .continuity import continuation_warnings
+
+        warnings = continuation_warnings(conn, project, checkpoint)
+        if warnings:
+            lines.append("Historical only; verify before resuming: " + ", ".join(warnings))
         lines.extend([
             f"Checkpoint version: {checkpoint['version']}",
             f"Objective: {checkpoint['objective']}",

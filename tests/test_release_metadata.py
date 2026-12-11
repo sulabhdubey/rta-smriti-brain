@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -10,15 +11,31 @@ from pathlib import Path
 from rta_brain import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_PYTHON_VERSION = "1.1.0a13"
-EXPECTED_DISPLAY_VERSION = "1.1.0-alpha.13"
-RELEASE_CANDIDATE = "v1.1.0-alpha.13"
+EXPECTED_PYTHON_VERSION = "1.1.0a14"
+EXPECTED_DISPLAY_VERSION = "1.1.0-alpha.14"
+RELEASE_CANDIDATE = "v1.1.0-alpha.14"
 PUBLISHED_CURRENT = RELEASE_CANDIDATE
-PUBLISHED_BASELINE = "v1.1.0-alpha.12"
-PUBLISHED_BASELINE_COMMIT = "43f238fd4214a8095e13af3b3291d7a2c6f75de3"
+PUBLISHED_BASELINE = "v1.1.0-alpha.13"
+PUBLISHED_BASELINE_COMMIT = "f91995ba357aedaf735e633ebf4ea3ed5ef8503d"
 
 
 class ReleaseMetadataTests(unittest.TestCase):
+    def test_public_demo_is_bound_to_current_engine_and_receipt(self):
+        demo = ROOT / "launch-site/public/evidence-demo"
+        proof = json.loads((demo / "proof.json").read_text(encoding="utf-8"))
+        page = (demo / "index.html").read_text(encoding="utf-8")
+        self.assertEqual(proof["runtime"], __version__)
+        self.assertIn(RELEASE_CANDIDATE, page)
+        self.assertIn(proof["receipt"]["receipt_digest"], page)
+        self.assertRegex(proof["source_baseline_commit"], r"^[0-9a-f]{40}$")
+        self.assertEqual(set(proof["module_sha256"]), {
+            "db.py", "temporal.py", "context_host.py", "context_receipts.py",
+            "context_selection.py", "context_candidates.py",
+        })
+        for name, expected in proof["module_sha256"].items():
+            content = (ROOT / "rta_brain" / name).read_text(encoding="utf-8")
+            self.assertEqual(hashlib.sha256(content.encode("utf-8")).hexdigest(), expected, name)
+
     def test_unified_setup_release_keeps_native_claude_handoff_unverified(self):
         for relative in (
             "README.md", "docs/AGENT_SETUP.md",

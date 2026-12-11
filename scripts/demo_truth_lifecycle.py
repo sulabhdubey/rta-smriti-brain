@@ -43,14 +43,30 @@ def main():
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
 
+    # Only name a baseline when the requested checkout owns the engine files.
+    revision = subprocess.run(
+        ["git", "-C", str(args.source), "rev-parse", "--show-toplevel", "HEAD"],
+        capture_output=True, text=True, encoding="utf-8", timeout=10,
+    )
+    identity = revision.stdout.splitlines()
+    baseline = None
+    if revision.returncode == 0 and len(identity) == 2 and Path(identity[0]).resolve() == args.source.resolve():
+        baseline = identity[1]
     modules = {}
     for module in (db, temporal, context_host, context_receipts, context_selection, context_candidates):
         name = module.__name__.rsplit(".", 1)[-1] + ".py"
         installed = Path(module.__file__)
         checkout = args.source / "rta_brain" / name
-        check("runtime_source_matches_" + name,
-              installed.read_text(encoding="utf-8") == checkout.read_text(encoding="utf-8"))
-        modules[name] = digest(installed)
+        source_text = checkout.read_text(encoding="utf-8")
+        check("runtime_source_matches_" + name, installed.read_text(encoding="utf-8") == source_text)
+        if baseline:
+            blob = subprocess.run(
+                ["git", "-C", str(args.source), "cat-file", "blob", f"{baseline}:rta_brain/{name}"],
+                capture_output=True, text=True, encoding="utf-8", timeout=10,
+            )
+            if blob.returncode or blob.stdout != source_text:
+                baseline = None
+        modules[name] = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
     runtime_kind = "source_checkout" if Path(db.__file__).resolve().is_relative_to(args.source.resolve()) else "installed_release"
     check("runtime_version_declared", bool(__version__))
 
@@ -206,7 +222,8 @@ def main():
                 "schema": "rta-smriti.fictional-proof/v1",
                 "runtime": __version__,
                 "runtime_kind": runtime_kind,
-                "source_baseline_commit": "43f238fd4214a8095e13af3b3291d7a2c6f75de3",
+                "source_baseline_commit": baseline,
+                "module_hash_encoding": "UTF-8 with LF newlines",
                 "data": "Fictional fixture. Actual engine API calls. No model calls. Module hashes bind the implementation.",
                 "decision": {"before": old["object"], "current": current["object"],
                              "verification": verification, "history_preserved": True},
