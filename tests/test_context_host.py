@@ -12,6 +12,8 @@ from rta_brain import db
 
 
 class ContextHostTests(unittest.TestCase):
+    BASELINE_AT = "2026-08-22T00:00:00+00:00"
+
     def _git(self, root, *args):
         subprocess.run(
             ["git", "-C", str(root), *args],
@@ -38,7 +40,7 @@ class ContextHostTests(unittest.TestCase):
         database = Path(directory) / "brain.sqlite"
         conn = db.connect(database)
         project_id = db.ensure_project(conn, "demo", str(root))
-        timestamp = "2026-08-22T00:00:00+00:00"
+        timestamp = self.BASELINE_AT
         conn.execute(
             """
             INSERT INTO checkpoints(
@@ -237,7 +239,10 @@ class ContextHostTests(unittest.TestCase):
             common = {"conn": conn, "project": "demo", "active_root": root}
             try:
                 artifact = root / "state.txt"
+                # This claim describes the baseline, not the time the test writes
+                # the record. The contract's default valid-at is its creation time.
                 append_claim(**common, subject="state.txt", predicate="matches_baseline", value=True,
+                             valid_from=self.BASELINE_AT,
                              claim_id="state-proof", idempotency_key="state-proof", expected_stream_version=0)
                 define_validator(
                     **common, validator_id="state-hash", validator_type="file_sha256", claim_id="state-proof",
