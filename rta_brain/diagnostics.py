@@ -13,6 +13,41 @@ DIAGNOSTIC_STOP_WORDS = frozenset({
 })
 
 
+def evaluate_operational_recall(conn, project, cases, *, limit=5):
+    """Evaluate exact local source hits and abstentions without logging test data."""
+    if not conn.execute("PRAGMA query_only").fetchone()[0]:
+        raise ValueError("recall evaluation requires query-only mode")
+    if not isinstance(cases, list) or not 1 <= len(cases) <= 32 or not 1 <= limit <= 10:
+        raise ValueError("expected 1-32 cases and top-k between 1 and 10")
+    if not conn.execute("SELECT 1 FROM projects WHERE name=?", (project,)).fetchone():
+        raise ValueError("unknown project")
+    version = conn.execute("PRAGMA data_version").fetchone()[0]
+    ranks, missing, abstained = [], [], []
+    for number, case in enumerate(cases, 1):
+        if (not isinstance(case, dict) or not isinstance(case.get("query"), str)
+                or not 1 <= len(case["query"].strip()) <= 512
+                or not (set(case) == {"query", "abstain"} and case["abstain"] is True
+                        or set(case) == {"query", "path"} and isinstance(case["path"], str) and case["path"])):
+            raise ValueError(f"case {number} requires a query and either path or abstain=true")
+        result = search(conn, case["query"], project=project, limit=limit, record_recall=False)
+        state = result["retrieval"]["relevance"]["state"]
+        if case.get("abstain"):
+            passed = state == "insufficient"
+            abstained.append(passed)
+        else:
+            paths = [item["path"] for item in result["chunks"]]
+            passed = case["path"] in paths and state == "sufficient"
+            ranks.append(paths.index(case["path"]) + 1 if passed else None)
+        if not passed:
+            missing.append(number)
+    if conn.execute("PRAGMA data_version").fetchone()[0] != version:
+        raise ValueError("project changed during evaluation; repeat with a stable index")
+    return {"status": "failed" if missing else "ok", "cases": len(cases), "passed": len(cases) - len(missing),
+            "limit": limit, "top_one": ranks.count(1), "positive_cases": len(ranks),
+            "ranks": ranks, "abstentions": sum(abstained), "negative_cases": len(abstained),
+            "failed_cases": missing}
+
+
 def _query_terms(query: str) -> list[str]:
     terms = {
         token.casefold()
@@ -36,6 +71,8 @@ def _selection_reasons(item: dict, terms: list[str], retrieval: dict, freshness:
         )
     if item.get("source_authority_score"):
         reasons.append("canonical source reranking raised this result for consequential context")
+    if item.get("operational_priority"):
+        reasons.append("operational source candidate; verify its contents before relying on it")
     if item.get("source_hash") and freshness.get("state") == "fresh":
         reasons.append("fresh indexed snapshot with source hash")
     elif item.get("source_hash"):

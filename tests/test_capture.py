@@ -107,6 +107,18 @@ class CaptureJournalTests(unittest.TestCase):
             **kwargs,
         )
 
+    def test_meaningful_captured_events_invalidate_the_checkpoint_fence(self):
+        from rta_brain.continuity import operational_readiness
+
+        db.save_checkpoint(self.conn, "demo", "Review evidence")
+        self.append(self.event("1"), "harmless")
+        self.assertTrue(operational_readiness(self.conn, "demo")["manual_continuation_ready"])
+        for number, event_name in enumerate(("tool.completed.v1", "user.approval.v1", "user.decision.v1"), 2):
+            self.append(self.event(str(number), name=event_name), f"observation-{number}")
+            self.assertIn("checkpoint_required", operational_readiness(self.conn, "demo")["reasons"])
+            db.save_checkpoint(self.conn, "demo", "Review evidence", trigger="review")
+            self.assertTrue(operational_readiness(self.conn, "demo")["manual_continuation_ready"])
+
     def test_register_policy_is_immutable_and_source_is_policy_bound(self):
         duplicate = register_policy(
             self.conn,

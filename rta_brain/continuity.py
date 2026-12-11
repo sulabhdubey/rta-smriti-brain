@@ -16,6 +16,9 @@ from .capture_adapters import (
     normalize_capture_event,
 )
 from .db import ensure_project, integrity_diagnostics, latest_checkpoint, now_iso
+from .handoff import MAX_WORK_ITEMS, checkpoint_reasons
+from . import observations
+from .operational_ledger import checked_path, reconcile_ledgers
 from .repository import RepositoryInspection
 from .temporal import temporal_readiness
 
@@ -157,6 +160,12 @@ def init_continuity_schema(conn) -> None:
             PRIMARY KEY(project_id, session_id, event_id)
         );
         CREATE INDEX IF NOT EXISTS idx_session_events_project_id ON session_events(project_id, id);
+        CREATE TRIGGER IF NOT EXISTS observation_event_no_update
+        BEFORE UPDATE ON session_events WHEN OLD.source='local-observation' OR OLD.event_type='work_item'
+        BEGIN SELECT RAISE(ABORT,'immutable operational event'); END;
+        CREATE TRIGGER IF NOT EXISTS observation_event_no_delete
+        BEFORE DELETE ON session_events WHEN OLD.source='local-observation' OR OLD.event_type='work_item'
+        BEGIN SELECT RAISE(ABORT,'immutable operational event'); END;
         CREATE INDEX IF NOT EXISTS idx_work_items_project_state ON work_items(project_id, decision, qa_state);
         """
     )
@@ -580,24 +589,141 @@ def ingest_codex_session(
     }
 
 
+def _transition_checkpoint(conn, project, previous, trigger, session, next_action=""):
+    from .db import save_checkpoint
+
+    # A transition advances the fence, not the authority of the prior checkpoint.
+    return save_checkpoint(
+        conn, project, previous["objective"], verified_evidence=previous["verified_evidence"],
+        remaining_gaps=previous["remaining_gaps"], next_action=next_action or previous["next_action"],
+        prohibited_repetition=previous["prohibited_repetition"], expected_version=previous["version"],
+        source=previous["source"], trigger=trigger, session_id=session, _commit=False,
+    )
+
+
+def record_transition(conn, project, *, session, cursor, kind, subject, state, actor, scope,
+                      observed_at, path=None, sha256=None, expected=None, observed=None, exit_code=None,
+                      ffprobe=None):
+    """Record an operator-supplied observation, never an executable authorization."""
+    record = observations.observation(
+        kind, subject, state, actor, scope, observed_at, path=path, sha256=sha256,
+        expected=expected, observed=observed, exit_code=exit_code,
+    )
+    if ffprobe is not None:
+        if (kind != "render" or state != "completed" or not path or observed is not None
+                or not isinstance(expected, dict) or set(expected) != {"width", "height"}):
+            raise ValueError("a completed render, expected dimensions and hashed output are required")
+        root_row = conn.execute("SELECT root_path FROM projects WHERE name=?", (project,)).fetchone()
+        if not root_row or not root_row[0]:
+            raise ValueError("no bound project")
+        dimensions = observations.probe_render(Path(root_row[0]), path, sha256, ffprobe)
+        record["observed_digest"] = observations._settings(dimensions)
+        record["dimensions_probed"] = True
+        record["dimensions"] = dimensions
+    if _redact_event_value(record) != record:
+        raise ValueError("sensitive observation rejected")
+    session = _bounded_identifier("session", session, MAX_SESSION_ID_CHARS)
+    cursor = _bounded_identifier("cursor", cursor, MAX_CURSOR_CHARS)
+    if _redact_event_value([session, cursor]) != [session, cursor]:
+        raise ValueError("sensitive identifiers rejected")
+    serialized = _json_text(record)
+    digest = hashlib.sha256(serialized.encode()).hexdigest()
+    item_type = "observation:" + kind
+    key = _json_text([scope, subject])
+    if conn.in_transaction:
+        raise ValueError("transition requires a dedicated writer transaction")
+    init_continuity_schema(conn)
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT id,root_path FROM projects WHERE name=?", (project,)).fetchone()
+        if not row:
+            raise ValueError("unknown project")
+        pid = row["id"]
+        prior = conn.execute(
+            "SELECT id,source_hash,source,payload_json FROM session_events "
+            "WHERE project_id=? AND session_id=? AND cursor=?", (pid, session, cursor)
+        ).fetchone()
+        if prior:
+            if (prior["source"] != "local-observation" or prior["source_hash"] != digest
+                    or prior["payload_json"] != serialized):
+                raise ValueError("transition cursor conflict")
+            return {"status": "ok", "inserted": False, "event_id": prior["id"]}
+        checkpoint = latest_checkpoint(conn, project, initialize_schema=False)
+        if checkpoint_reasons(conn, project, checkpoint) or checkpoint["source"] != "operator":
+            raise ValueError("establish a fresh, reviewed operator checkpoint before transitions")
+        current = conn.execute(
+            "SELECT metadata_json FROM work_items WHERE project_id=? AND item_type=? AND external_id=?",
+            (pid, item_type, key),
+        ).fetchone()
+        if current:
+            previous = json.loads(current[0])["record"]
+            if observations.observed_time(previous["observed_at"]) > observations.observed_time(observed_at):
+                raise ValueError("out-of-order transition")
+        root = Path(row["root_path"]) if row["root_path"] else None
+        if path:
+            checked_path(root, path)
+        problem = observations.conflict(root, record, [observations.MAX_PROOF_BYTES])
+        event = append_event(
+            conn, project, session, cursor, kind, record, source="local-observation", source_hash=digest,
+            occurred_at=record["observed_at"], _commit=False, _project_id=pid,
+        )
+        conn.execute(
+            "INSERT INTO work_items(project_id,item_type,external_id,decision,metadata_json,updated_at) "
+            "VALUES (?,?,?,?,?,?) ON CONFLICT(project_id,item_type,external_id) DO UPDATE SET "
+            "decision=excluded.decision,metadata_json=excluded.metadata_json,updated_at=excluded.updated_at",
+            (pid, item_type, key, state, _json_text({"event_id": event["event_id"], "record": record}), now_iso()),
+        )
+        saved = _transition_checkpoint(conn, project, checkpoint, "transition:" + kind, session)
+        return {**event, "version": saved["checkpoint"]["version"], "handoff_digest": saved["handoff_digest"],
+                "evidence_conflict": problem, "authorization_granted": False}
+
+
 def upsert_work_item(
     conn, project: str, item_type: str, external_id: str, *, local_path: str | None = None,
     qa_state: str = "unknown", decision: str = "pending", attempt_count: int = 0,
     fallback: str = "", next_action: str = "", metadata: dict[str, Any] | None = None,
 ) -> dict:
+    if item_type.casefold().startswith("observation:"):
+        raise ValueError("reserved operational item type")
     init_continuity_schema(conn)
     project_id = ensure_project(conn, project)
     if local_path:
         root_row = conn.execute("SELECT root_path FROM projects WHERE id = ?", (project_id,)).fetchone()
         if not root_row or not root_row["root_path"]:
             raise ValueError("project has no canonical root for a local work-item path")
-        root = Path(root_row["root_path"]).resolve()
-        candidate = Path(local_path)
-        candidate = candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
         try:
-            candidate.relative_to(root)
-        except ValueError as exc:
+            checked_path(Path(root_row["root_path"]), local_path)
+        except (ValueError, OSError, RuntimeError) as exc:
             raise ValueError("work-item path escapes the canonical project root") from exc
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        previous = latest_checkpoint(conn, project, initialize_schema=False)
+        can_advance = previous and not checkpoint_reasons(conn, project, previous)
+        values = (local_path, qa_state, decision, max(0, int(attempt_count)), fallback, next_action,
+                  _json_text(_redact_event_value(metadata or {})))
+        existing = conn.execute(
+            "SELECT local_path,qa_state,decision,attempt_count,fallback,next_action,metadata_json "
+            "FROM work_items WHERE project_id=? AND item_type=? AND external_id=?",
+            (project_id, item_type, external_id),
+        ).fetchone()
+        result = {"status": "ok", "project": project, "item_type": item_type, "external_id": external_id}
+        if existing and tuple(existing) == values:
+            return result
+        _write_item(conn, project_id, item_type, external_id, values)
+        from uuid import uuid4
+        append_event(
+            conn, project, "work-items", uuid4().hex, "work_item",
+            {"item_type": item_type, "external_id": external_id, "qa_state": qa_state,
+             "decision": decision, "attempt_count": values[3], "fallback": fallback, "next_action": next_action},
+            source_hash=hashlib.sha256(_json_text(values).encode()).hexdigest(),
+            _commit=False, _project_id=project_id,
+        )
+        if can_advance:
+            _transition_checkpoint(conn, project, previous, "work_item", "work-items", next_action)
+        return result
+
+
+def _write_item(conn, project_id, item_type, external_id, values):
     conn.execute(
         """
         INSERT INTO work_items(project_id, item_type, external_id, local_path, qa_state, decision,
@@ -608,10 +734,8 @@ def upsert_work_item(
             attempt_count=excluded.attempt_count, fallback=excluded.fallback,
             next_action=excluded.next_action, metadata_json=excluded.metadata_json, updated_at=excluded.updated_at
         """,
-        (project_id, item_type, external_id, local_path, qa_state, decision, max(0, int(attempt_count)), fallback, next_action, _json_text(metadata or {}), now_iso()),
+        (project_id, item_type, external_id, *values, now_iso()),
     )
-    conn.commit()
-    return {"status": "ok", "project": project, "item_type": item_type, "external_id": external_id}
 
 
 def reconcile_work_items(
@@ -619,6 +743,7 @@ def reconcile_work_items(
     project: str,
     *,
     initialize_schema: bool = True,
+    ledger: str | None = None,
 ) -> dict:
     if initialize_schema:
         init_continuity_schema(conn)
@@ -633,27 +758,114 @@ def reconcile_work_items(
         project_id = int(project_row["id"])
     root_row = conn.execute("SELECT root_path FROM projects WHERE id = ?", (project_id,)).fetchone()
     root = Path(root_row["root_path"]) if root_row and root_row["root_path"] else None
-    conflicts = []
+    coverage, conflicts, accepted_paths = reconcile_ledgers(conn, project_id, root, ledger=ledger)
+    budget = [observations.MAX_PROOF_BYTES * 2]
     items = []
-    for row in conn.execute("SELECT * FROM work_items WHERE project_id = ? ORDER BY item_type, external_id", (project_id,)):
+    rows = ()
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='work_items'").fetchone():
+        rows = conn.execute(
+            "SELECT * FROM work_items WHERE project_id = ? ORDER BY item_type, external_id LIMIT ?",
+            (project_id, MAX_WORK_ITEMS + 1),
+        )
+    for row in rows:
+        if len(items) == MAX_WORK_ITEMS:
+            coverage["complete"] = False
+            conflicts.append({"type": "work_item_limit"})
+            break
         item = dict(row)
+        if item["item_type"].startswith("observation:"):
+            try:
+                metadata = json.loads(item["metadata_json"])
+                record = metadata["record"]
+                evidence = conn.execute(
+                    "SELECT source_hash,payload_json FROM session_events WHERE project_id=? AND id=? "
+                    "AND source='local-observation'", (project_id, metadata["event_id"]),
+                ).fetchone()
+                if (not evidence or evidence["payload_json"] != _json_text(record)
+                        or evidence["source_hash"] != hashlib.sha256(_json_text(record).encode()).hexdigest()
+                        or record["state"] != item["decision"]
+                        or "observation:" + record["kind"] != item["item_type"]
+                        or _json_text([record["scope"], record["subject"]]) != item["external_id"]):
+                    raise ValueError("observation mismatch")
+                problem = observations.conflict(root, record, budget)
+            except (TypeError, KeyError, ValueError, RecursionError):
+                problem = "invalid_operational_evidence"
+                coverage["complete"] = False
+            if problem:
+                conflicts.append({"type": problem, "external_id": item["external_id"]})
+        elif item["decision"] in {"running", "queued"}:
+            conflicts.append({"type": "active_external_workflow", "external_id": item["external_id"]})
+        elif (item["item_type"] == "asset" and item["decision"] in {"accepted", "approved", "complete"}
+              and not item["local_path"]):
+            coverage["complete"] = False
+            conflicts.append({"type": "accepted_path_unregistered", "external_id": item["external_id"]})
         local_path = item.get("local_path")
         exists = None
         resolved = None
         if local_path:
-            candidate = Path(local_path)
-            candidate = candidate if candidate.is_absolute() else ((root / candidate) if root else candidate)
-            resolved = candidate.resolve()
-            exists = resolved.is_file()
+            try:
+                resolved = checked_path(root, local_path)
+                exists = resolved.is_file()
+                if (resolved in accepted_paths and item["item_type"] == "asset"
+                        and item["decision"] not in {"accepted", "approved", "complete"}):
+                    conflicts.append({"type": "ledger_decision_conflict", "external_id": item["external_id"]})
+            except (OSError, ValueError, RuntimeError):
+                coverage["complete"] = False
+                conflicts.append({"type": "unsafe_work_item_path"})
             if not exists and item["decision"] in {"accepted", "approved", "complete"}:
                 conflicts.append({"external_id": item["external_id"], "type": "accepted_file_missing", "path": local_path})
-            if exists and item["qa_state"] in {"unknown", "pending", "failed"}:
+            if exists and item["qa_state"] not in {"passed", "approved", "verified"}:
                 conflicts.append({"external_id": item["external_id"], "type": "file_exists_without_passed_qa", "path": local_path})
+        if not item["item_type"].startswith("observation:") and (
+            item["decision"] in {"blocked", "pending"} or item["qa_state"] in {"failed", "blocked"}
+        ):
+            conflicts.append({"type": "unresolved_transition", "external_id": item["external_id"]})
         item["exists"] = exists
         item["resolved_path"] = str(resolved) if resolved else None
         item.pop("metadata_json", None)
         items.append(item)
-    return {"status": "ok", "project": project, "items": items, "conflicts": conflicts, "conflict_count": len(conflicts)}
+    coverage["registered"] = len(items)
+    return {"status": "ok", "project": project, "items": items, "coverage": coverage,
+            "conflicts": conflicts, "conflict_count": len(conflicts)}
+
+
+def continuation_warnings(conn, project, checkpoint):
+    """A narrow session-start check; never serialize a private conflict to a host."""
+    warnings = checkpoint_reasons(conn, project, checkpoint)
+    reconciliation = reconcile_work_items(conn, project, initialize_schema=False)
+    if not reconciliation["coverage"]["complete"]:
+        warnings.append("incomplete_operational_coverage")
+    if reconciliation["conflict_count"]:
+        warnings.append("work_state_conflicts")
+    return warnings
+
+
+def resume_task(conn, project, task, *, active_root=None, deep=False):
+    """Explicit local session-start gate. Retrieval is advisory, not approval."""
+    from .context import build_context_pack
+    from .db import stale_check
+
+    if not conn.execute("PRAGMA query_only").fetchone()[0]:
+        raise ValueError("resume requires a query-only connection")
+    snapshot = conn.execute("PRAGMA data_version").fetchone()[0]
+    readiness = operational_readiness(conn, project, active_root=active_root, read_only=True)
+    reasons = list(readiness["reasons"])
+    if not readiness["integrity"]["binding"]["ready"]:
+        return {"status": "blocked", "safe_to_resume": False, "reasons": reasons}
+    freshness = stale_check(conn, project, active_root=active_root, deep=deep,
+                            refresh_hashes=deep, detail_limit=0)
+    if freshness["state"] != "fresh":
+        reasons.append("live_sources_not_fresh")
+    diagnostics = {}
+    context = build_context_pack(conn, task, project, diagnostics=diagnostics)
+    if diagnostics["relevance"]["state"] != "sufficient":
+        reasons.append("insufficient_task_evidence")
+    if conn.execute("PRAGMA data_version").fetchone()[0] != snapshot:
+        reasons.append("concurrent_change")
+    return {"status": "blocked" if reasons else "ok", "safe_to_resume": not reasons,
+            "reasons": reasons, "freshness": freshness, "coverage": readiness["coverage"],
+            "conflicts": readiness["work_state_conflicts"], "latest_checkpoint": readiness["latest_checkpoint"],
+            "context_pack": context, **diagnostics}
 
 
 def operational_readiness(
@@ -698,22 +910,29 @@ def operational_readiness(
         project=project,
         initialize_schema=not read_only,
     )
+    has_events = bool(conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_events'"
+    ).fetchone())
     event_count = (
         int(conn.execute("SELECT COUNT(*) AS c FROM session_events WHERE project_id = ?", (project_id,)).fetchone()["c"])
-        if include_event_count else None
-    )
-    reasons = []
-    if checkpoint is None:
-        reasons.append("no_structured_checkpoint")
-    elif checkpoint.get("source") == "agent":
+        if has_events else 0
+    ) if include_event_count else None
+    reasons = checkpoint_reasons(conn, project, checkpoint)
+    if checkpoint and checkpoint.get("source") == "agent":
         reasons.append("unverified_agent_checkpoint")
-    elif checkpoint.get("source") == "continuity-daemon":
-        truncated = conn.execute(
+    elif checkpoint and checkpoint.get("source") == "continuity-daemon":
+        reasons.append("automatic_checkpoint_needs_review")
+        truncated = not has_events or conn.execute(
             "SELECT 1 FROM session_events WHERE project_id = ? AND event_type = 'history_truncated' LIMIT 1",
             (project_id,),
         ).fetchone()
         if truncated:
             reasons.append("continuity_history_truncated")
+    if any(v["type"] == "active_external_workflow" for v in reconciliation["conflicts"]):
+        reasons.append("active_external_workflow")
+    coverage = reconciliation.get("coverage") or {"complete": False, "scope": "unknown"}
+    if not coverage.get("complete"):
+        reasons.append("incomplete_operational_coverage")
     if reconciliation["conflict_count"]:
         reasons.append("work_state_conflicts")
     if not integrity["operationally_ready"]:
@@ -738,7 +957,7 @@ def operational_readiness(
     return {
         "status": "ok",
         "project": project,
-        "database_healthy": True,
+        "database_healthy": integrity.get("sqlite_quick_check") == "ok" and bool(integrity.get("schema_current")),
         "continuation_ready": continuation_ready,
         "manual_continuation_ready": manual_continuation_ready,
         "automatic_capture_ready": continuation_health["automatic_capture_ready"],
@@ -748,6 +967,7 @@ def operational_readiness(
         "latest_checkpoint": checkpoint,
         "event_count": event_count,
         "work_state_conflicts": reconciliation["conflicts"],
+        "coverage": coverage,
         "integrity": integrity,
         "temporal_truth": temporal,
         "continuity": lifecycle,

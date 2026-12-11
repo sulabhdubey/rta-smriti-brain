@@ -64,6 +64,7 @@ from .db import (
     remember,
     remember_many,
     save_checkpoint,
+    retrieval_relevance,
     search,
     stale_check,
 )
@@ -349,6 +350,10 @@ def _filter_search_payload(
             if str(related_id) in visible_related_claim_ids
         ]
     result.update(visible)
+    if isinstance(result.get("retrieval"), dict):
+        result["retrieval"]["relevance"] = retrieval_relevance(
+            str(result.get("query", "")), project, visible
+        )
     result["privacy"] = {
         "requested_ceiling": requested_ceiling,
         "maximum_ceiling": maximum_ceiling,
@@ -358,6 +363,16 @@ def _filter_search_payload(
         "filtered_total": sum(filtered_counts.values()),
         "unknown_classes": "filtered",
     }
+    return result
+
+
+def _operational_summary(payload):
+    # Observation records and unindexed filenames have no MCP privacy label.
+    result = dict(payload)
+    result.pop("items", None)
+    for key in ("conflicts", "work_state_conflicts"):
+        if key in result:
+            result[key] = [{"type": row["type"]} for row in result[key]]
     return result
 
 
@@ -1317,6 +1332,9 @@ def _upsert_agent_work_item(
     metadata: dict[str, Any],
 ) -> dict[str, Any]:
     """Authorize and write one MCP-owned work item under one SQLite lock."""
+
+    if item_type.casefold().startswith("observation:"):
+        raise ValueError("reserved operational item type")
 
     metadata_json = json.dumps(
         metadata,
@@ -2503,6 +2521,8 @@ class RtaBrainMcpServer:
             return text_result(json_text(payload), payload)
         if name == "brain_session_events":
             payload = list_events(conn, project, session_id=args.get("session_id"), limit=int(args.get("limit", 100)))
+            payload["events"] = [event for event in payload["events"]
+                                 if event["source"] != "local-observation" and event["event_type"] != "work_item"]
             return text_result(json_text(payload), payload)
         if name == "brain_ingest_codex_session":
             row = conn.execute("SELECT root_path FROM projects WHERE name = ?", (project,)).fetchone()
@@ -2552,14 +2572,15 @@ class RtaBrainMcpServer:
             )
             return text_result(json_text(payload), payload)
         if name == "brain_reconcile":
-            payload = reconcile_work_items(conn, project)
+            payload = _operational_summary(reconcile_work_items(conn, project, initialize_schema=False))
             return text_result(json_text(payload), payload)
         if name == "brain_operational_readiness":
             lifecycle = public_continuity_status(continuity_status(db_path, project))
             payload = operational_readiness(
                 conn, project, lifecycle=lifecycle,
-                active_root=self.expected_root,
+                active_root=self.expected_root, read_only=True,
             )
+            payload = _operational_summary(payload)
             return text_result(json_text(payload), payload)
         if name == "brain_continuity_status":
             payload = public_continuity_status(continuity_status(db_path, project))
@@ -3101,8 +3122,9 @@ class RtaBrainMcpServer:
                 lifecycle = public_continuity_status(continuity_status(db_path, project))
                 payload["operational"] = operational_readiness(
                     conn, project, lifecycle=lifecycle,
-                    active_root=self.expected_root,
+                    active_root=self.expected_root, read_only=True,
                 )
+                payload["operational"] = _operational_summary(payload["operational"])
             return text_result(json_text(payload), payload)
         raise KeyError(f"unknown tool: {name}")
 

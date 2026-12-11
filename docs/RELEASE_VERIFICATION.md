@@ -1,5 +1,13 @@
 # Release Verification
 
+## v1.1.0-alpha.14 Verification
+
+The [versioned release receipt](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.14)
+is the authority for the release commit, hosted checks and artifacts. Verify
+the tag, manifest, file hashes and provenance before installation. Upgrade and
+rollback tests use the pinned alpha.13 source. Earlier demo results retain
+their original version labels and do not establish native Claude handoff.
+
 ## v1.1.0-alpha.13 Verification
 
 The [versioned release receipt](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.13)

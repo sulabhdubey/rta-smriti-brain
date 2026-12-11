@@ -1759,6 +1759,9 @@ def save_checkpoint(
             ") VALUES (?, ?, ?, ?)",
             (int(cursor.lastrowid), project_id, capture_fence, timestamp),
         )
+        from .handoff import seal_checkpoint
+
+        handoff_digest = seal_checkpoint(conn, project, project_id, int(cursor.lastrowid), capture_fence)
         if owns_transaction and _commit:
             conn.commit()
         elif not owns_transaction:
@@ -1773,6 +1776,7 @@ def save_checkpoint(
     return {
         "status": "ok",
         "project": project,
+        "handoff_digest": handoff_digest,
         "checkpoint": {
             "id": int(cursor.lastrowid), **values, "source": source, "trigger": trigger,
             "session_id": session_id, "version": version,
@@ -1797,7 +1801,7 @@ def latest_checkpoint(
         FROM checkpoints c
         JOIN projects p ON p.id = c.project_id
         WHERE p.name = ?
-        ORDER BY c.updated_at DESC, c.id DESC
+        ORDER BY c.version DESC, c.id DESC
         LIMIT 1
         """,
         (project,),
@@ -2943,6 +2947,34 @@ def _is_consequential_source_query(query: str) -> bool:
     )
 
 
+def _operational_query(query: str) -> bool:
+    return bool(re.search(
+        r"\b(?:ledger|accepted|acceptance|assets?|qa|handoff|render|checkpoint)\b",
+        query, re.IGNORECASE,
+    ))
+
+
+def _operational_priority(path: str, query: str) -> int:
+    # A routing preference, never proof of QA or approval. Prefer an explicit
+    # batch identifier over a higher-tier file from a different batch.
+    name = path.replace("\\", "/").casefold()
+    basename = name.rsplit("/", 1)[-1]
+    match = re.search(r"\b(week|batch)[ _-]*0*(\d+)\b", query, re.I)
+    if match and not re.search(rf"\b{match[1]}[ _-]*0*{match[2]}\b", name, re.I):
+        return 0
+    if re.search(r"\bhandoff\b", query, re.I) and not re.search(r"\b(ledger|accept\w*|assets?|qa)\b", query, re.I):
+        return 2 if "handoff" in basename else 0
+    if basename in {"accepted-assets.md", "asset-ledger.md"}:
+        return 5
+    if "verified-qa" in basename or "qa-report" in basename:
+        return 4
+    if "checkpoint" in basename:
+        return 3
+    if "handoff" in basename:
+        return 2
+    return 0
+
+
 def _source_authority_score(path: str, query: str) -> int:
     """Prefer current source contracts over tests and packaged historical copies.
 
@@ -3107,10 +3139,11 @@ def search(
     use_hybrid = (provider_name != "none") if hybrid is None else bool(hybrid and provider_name != "none")
     project_count = int(conn.execute("SELECT COUNT(*) AS count FROM projects").fetchone()["count"])
     consequential_source_query = _is_consequential_source_query(query)
+    operational_query = _operational_query(query)
     candidate_limit = (
         min(5000, max(512, limit * 64))
         if project_count > 1 or consequential_source_query
-        else limit
+        else max(128, limit) if operational_query else limit
     )
 
     memory_candidates = conn.execute(
@@ -3200,10 +3233,11 @@ def search(
             if _source_authority_score(str(row["path"] or ""), query) > 0:
                 by_chunk_id.setdefault(int(row["chunk_id"]), row)
         project_chunks = list(by_chunk_id.values())
-    if consequential_source_query:
+    if consequential_source_query or operational_query:
         project_chunks = sorted(
             project_chunks,
             key=lambda row: (
+                -_operational_priority(str(row["path"] or ""), query) if operational_query else 0,
                 -_source_authority_score(str(row["path"] or ""), query),
                 float(row["rank"]),
                 str(row["path"] or ""),
@@ -3304,13 +3338,21 @@ def search(
         )
         chunks = sorted(
             hybrid_candidates,
-            key=lambda item: (-item["hybrid_score"], str(item["path"])),
+            key=lambda item: (
+                -_operational_priority(str(item["path"]), query)
+                if operational_query and item.get("rank") is not None else 0,
+                -item["hybrid_score"], str(item["path"]),
+            ),
         )[:limit]
         retrieval = {
             "mode": "hybrid", "provider": provider.name, "model": provider.model,
             "semantic_weight": semantic_weight, "candidates": len(merged),
             "current_source_selection": current_source_selection,
         }
+    if operational_query:
+        retrieval["operational_reranking"] = True
+        for item in chunks:
+            item["operational_priority"] = _operational_priority(item["path"], query)
     for item in chunks:
         item.pop("chunk_hash", None)
     truth = []
@@ -3828,6 +3870,7 @@ def stale_check(
     active_root: str | Path | None = None,
 ) -> dict:
     init_schema(conn)
+    read_only = bool(conn.execute("PRAGMA query_only").fetchone()[0])
     detail_limit = max(0, min(500, int(detail_limit)))
     row = conn.execute("SELECT id FROM projects WHERE name = ?", (project,)).fetchone()
     if not row:
@@ -3950,7 +3993,7 @@ def stale_check(
                 text = read_text(path, max_bytes=file_limit, root=root_path)
                 current_hash = sha256_text(text) if text is not None else ""
                 hash_cache_misses += 1
-                if current_hash:
+                if current_hash and not read_only:
                     conn.execute(
                         "INSERT INTO file_hash_cache(project_id, path, size, mtime_ns, sha256, updated_at) VALUES (?, ?, ?, ?, ?, ?) "
                         "ON CONFLICT(project_id, path) DO UPDATE SET size = excluded.size, mtime_ns = excluded.mtime_ns, "

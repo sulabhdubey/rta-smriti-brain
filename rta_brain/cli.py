@@ -93,6 +93,7 @@ from .continuity import (
     ingest_codex_session,
     list_events,
     operational_readiness,
+    record_transition,
     reconcile_work_items,
     upsert_work_item,
 )
@@ -1859,6 +1860,31 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile = sub.add_parser("reconcile", help="Reconcile structured work state with the filesystem")
     add_common_options(reconcile)
     reconcile.add_argument("--project", default="default")
+    reconcile.add_argument("--ledger", help="Limit ledger discovery to this indexed relative path")
+
+    resume = sub.add_parser("resume", help="Check live freshness, checkpoint and task evidence before resuming")
+    add_common_options(resume)
+    resume.add_argument("task")
+    resume.add_argument("--project", default="default")
+    resume.add_argument("--root", help="Verify the active checkout matches this root")
+    resume.add_argument("--deep", action="store_true", help="Recompute source hashes without writing the cache")
+
+    evaluation = sub.add_parser("recall-eval", help="Check local source ranks and abstention cases from JSON stdin")
+    add_common_options(evaluation)
+    evaluation.add_argument("--project", default="default")
+    evaluation.add_argument("--limit", type=int, default=5)
+
+    transition = sub.add_parser("transition", help="Record one local operational observation from JSON stdin")
+    add_common_options(transition)
+    transition.add_argument("--project", default="default")
+    transition.add_argument("--ffprobe", type=Path, help="Trusted absolute ffprobe path for MP4 dimension checks")
+
+    handoff = sub.add_parser("handoff", help="Verify or read a sealed local checkpoint without restoring over current work")
+    add_common_options(handoff)
+    handoff.add_argument("action", choices=("verify", "recover"))
+    handoff.add_argument("--project", default="default")
+    handoff.add_argument("--version", type=int)
+    handoff.add_argument("--digest", help="Require a previously pinned SHA-256")
 
     readiness = sub.add_parser("operational-readiness", help="Separate database health from task continuation readiness")
     add_common_options(readiness)
@@ -2706,13 +2732,13 @@ def main(argv=None) -> int:
     writer_turn = ExitStack()
     deferred_writer = None
     try:
-        if args.command not in {"search", "context-pack", "source-lens", "impact"}:
+        read_only = args.command in {
+            "search", "context-pack", "source-lens", "impact", "continue-prompt", "reconcile",
+            "operational-readiness", "resume", "handoff", "recall-eval",
+        }
+        if not read_only:
             writer_turn.enter_context(database_writer_lease(Path(args.db), timeout_seconds=300))
-        connection_factory = (
-            connect_readonly
-            if args.command in {"search", "context-pack", "source-lens", "impact"}
-            else connect
-        )
+        connection_factory = connect_readonly if read_only else connect
         conn = connection_factory(Path(args.db))
         if args.command in {"ingest-repo", "watch-repo"}:
             init_schema(conn)
@@ -3612,11 +3638,48 @@ def main(argv=None) -> int:
                     attempt_count=args.attempt_count, fallback=args.fallback, next_action=args.next_action,
                 )
             elif args.command == "reconcile":
-                payload = reconcile_work_items(conn, args.project)
+                payload = reconcile_work_items(conn, args.project, initialize_schema=False, ledger=args.ledger)
+            elif args.command == "recall-eval":
+                from .diagnostics import evaluate_operational_recall
+
+                raw = getattr(sys.stdin, "buffer", sys.stdin).read(65_537)
+                if len(raw) > 65_536:
+                    raise ValueError("too many evaluation bytes")
+                try:
+                    payload = evaluate_operational_recall(conn, args.project, json.loads(raw), limit=args.limit)
+                except (RecursionError, UnicodeError, json.JSONDecodeError) as exc:
+                    raise ValueError("invalid evaluation input") from exc
+                if payload["status"] != "ok":
+                    exit_code = 2
+            elif args.command == "transition":
+                raw = getattr(sys.stdin, "buffer", sys.stdin).read(16_385)
+                if len(raw) > 16_384:
+                    raise ValueError("observation exceeds size limit")
+                try:
+                    record = json.loads(raw)
+                    if not isinstance(record, dict):
+                        raise ValueError("expected observation object")
+                    payload = record_transition(conn, args.project, ffprobe=args.ffprobe, **record)
+                except (TypeError, RecursionError, UnicodeError, json.JSONDecodeError) as exc:
+                    raise ValueError("invalid transition input") from exc
+            elif args.command == "handoff":
+                from .handoff import recover_handoff
+
+                payload = recover_handoff(conn, args.project, version=args.version, expected_digest=args.digest)
+                payload["version"] = payload["checkpoint"]["version"]
+                if args.action == "verify":
+                    payload.pop("checkpoint")
+                    payload.pop("work_state")
+            elif args.command == "resume":
+                from .continuity import resume_task
+
+                payload = resume_task(conn, args.project, args.task, active_root=args.root, deep=args.deep)
+                if not payload["safe_to_resume"]:
+                    exit_code = 2
             elif args.command == "operational-readiness":
                 payload = operational_readiness(
                     conn, args.project, lifecycle=continuity_status(Path(args.db), args.project),
-                    active_root=Path(args.root) if args.root else None,
+                    active_root=Path(args.root) if args.root else None, read_only=True,
                 )
             elif args.command == "reflect":
                 payload = reflect(conn, project=args.project)

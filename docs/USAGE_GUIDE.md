@@ -422,6 +422,11 @@ Login startup is optional, user-level, and reversible:
 
 Before ending a meaningful session, open **Continue Work** and record the objective, verified evidence, remaining gaps, safest next action, and exploration that should not be repeated. Save the checkpoint, then use **Copy New Task Prompt** when opening the next agent task.
 
+For asset work, approvals, render jobs or interrupted sessions, see
+[Verified Operational Continuity](VERIFIED_OPERATIONAL_CONTINUITY.md).
+Use `resume` for a live, read-only check. A healthy database or an intact handoff
+alone does not establish that the task can continue.
+
 For Codex, the `start` command enables **Settings > Task continuity** automatically
 when it can see the local sessions folder. Use `--no-continuity` to skip this, or
 `--sessions-root` if Codex stores sessions somewhere else. The capture service only

@@ -286,6 +286,13 @@ def preview_bridge(
         binding = verify_capture_project_binding(
             conn, project=project, active_root=root
         )
+        if selected["checkpoint_fields"]:
+            from .continuity import continuation_warnings
+            from .db import latest_checkpoint
+
+            checkpoint = latest_checkpoint(conn, project, initialize_schema=False)
+            if checkpoint and continuation_warnings(conn, project, checkpoint):
+                raise StaleHandoffError("checkpoint requires local continuity review")
         if selected["checkpoint_fields"] or selected["decision_ids"]:
             snapshot = passport_snapshot(conn, project)
             preview = passport_preview(
