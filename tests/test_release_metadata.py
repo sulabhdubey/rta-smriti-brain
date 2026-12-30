@@ -11,12 +11,12 @@ from pathlib import Path
 from rta_brain import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_PYTHON_VERSION = "1.1.0a14"
-EXPECTED_DISPLAY_VERSION = "1.1.0-alpha.14"
-RELEASE_CANDIDATE = "v1.1.0-alpha.14"
+EXPECTED_PYTHON_VERSION = "1.1.0a15"
+EXPECTED_DISPLAY_VERSION = "1.1.0-alpha.15"
+RELEASE_CANDIDATE = "v1.1.0-alpha.15"
 PUBLISHED_CURRENT = RELEASE_CANDIDATE
-PUBLISHED_BASELINE = "v1.1.0-alpha.13"
-PUBLISHED_BASELINE_COMMIT = "f91995ba357aedaf735e633ebf4ea3ed5ef8503d"
+PUBLISHED_BASELINE = "v1.1.0-alpha.14"
+PUBLISHED_BASELINE_COMMIT = "d2386f01a7577898ab9de4a47e2f3302ef296dc6"
 
 
 class ReleaseMetadataTests(unittest.TestCase):

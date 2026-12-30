@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0-alpha.15] - 2026-12-30
+
+- Compare local revision targets and check selected source hashes before using a matching index.
+- Preview blockers, inspect work records and cancel bounded task verification in Project Passport.
+- Recheck local handoffs before delivery, keep commit IDs opt-in and reopen checkpoint review after new decisions.
+- Update dashboard and video dependencies and avoid implicit grammar downloads during automatic parsing.
+- Pin installed upgrade, rollback and reupgrade tests to alpha.14. No new worker or database schema.
+
 ## [1.1.0-alpha.14] - 2026-12-12
 
 - Check project freshness, evidence coverage and checkpoint integrity before resuming work.

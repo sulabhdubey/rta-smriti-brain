@@ -1,3 +1,3 @@
 """Rta-Smriti local project brain."""
 
-__version__ = "1.1.0a14"
+__version__ = "1.1.0a15"

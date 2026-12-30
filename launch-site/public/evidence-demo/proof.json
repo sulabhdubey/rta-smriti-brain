@@ -1,8 +1,8 @@
 {
   "schema": "rta-smriti.fictional-proof/v1",
-  "runtime": "1.1.0a14",
+  "runtime": "1.1.0a15",
   "runtime_kind": "source_checkout",
-  "source_baseline_commit": "a38ffc209a15cabd545971f4fac4cf6f3f1c4691",
+  "source_baseline_commit": "9573cb118e090fa490f4198c678cba8905f6fe48",
   "module_hash_encoding": "UTF-8 with LF newlines",
   "data": "Fictional fixture. Actual engine API calls. No model calls. Module hashes bind the implementation.",
   "decision": {
@@ -40,7 +40,7 @@
   "receipt": {
     "status": "stable",
     "integrity_verified": true,
-    "compilation_id": "ctxc-64912f6703f6dac680280777cc28503fd2489be52a5f05fa6f731474c00ba147",
+    "compilation_id": "ctxc-5c9092c0d28250e9c014ff177b880f9bf56c45e5352d09e5a07e63e542d6e622",
     "budget": {
       "available_tokens": 6528,
       "remaining_tokens": 4604,
@@ -50,7 +50,7 @@
     "selection": {
       "included": [
         {
-          "candidate_id": "cand-0656be5542c6c7bfa33e1bfca7d8a96db2cdca6eb89f4c96ce140b22a88f3be8",
+          "candidate_id": "cand-10c188db57ad310029cc1b6c7ba6f9e97520bbe9d76a511c8d19ae73ecfdf75c",
           "source_id": "truth:format",
           "disposition": "included_ranked",
           "token_cost": 284,
@@ -61,7 +61,7 @@
           ]
         },
         {
-          "candidate_id": "cand-7937aa5adee309fadcb96cee4a6d18c2606ef3584f9b543e3212d653b5844e2c",
+          "candidate_id": "cand-219d867c0302800542662dfd7d9da0248505215ddfb9c420048b19d051ed8ce6",
           "source_id": "truth:file-evidence",
           "disposition": "included_ranked",
           "token_cost": 289,
@@ -72,7 +72,7 @@
           ]
         },
         {
-          "candidate_id": "cand-bbf63231cd3126d3e3b7431087ac3ee8db941a4104a46c930aa11302c7f48396",
+          "candidate_id": "cand-26e3d43e6aaa2f857f16ef672a08002d03b6097eb7756f36ef2e3566c927c3c7",
           "source_id": "truth:rule-a",
           "disposition": "included_ranked",
           "token_cost": 315,
@@ -83,7 +83,7 @@
           ]
         },
         {
-          "candidate_id": "cand-f1dbcfcac672fe6b0d821e7ceb59da7b17002b995793661ca23515f6f0083c86",
+          "candidate_id": "cand-b8a7ba864f62b422c515a7856c406635fa743bf9d1bdc12ea3a7013211b81678",
           "source_id": "truth:rule-b",
           "disposition": "included_ranked",
           "token_cost": 309,
@@ -100,7 +100,7 @@
         "excluded_privacy": 1
       }
     },
-    "receipt_digest": "3f764b1a95899a7ab0b705742e80940e29402a36239b6bb88b413cfe438aec7f",
+    "receipt_digest": "b1ed4cf2e9f3febf42d3fcf7bd8ac63570095ac9333f97951a3e846e9cc52cc5",
     "agent_evidence": [
       {
         "source_id": "truth:format",
@@ -238,7 +238,7 @@
       "passed": true
     }
   ],
-  "elapsed_seconds": 18.684,
+  "elapsed_seconds": 16.075,
   "limits": [
     "A synthetic maintainer test, not an independent security audit.",
     "Source checks do not automatically prove a decision correct.",

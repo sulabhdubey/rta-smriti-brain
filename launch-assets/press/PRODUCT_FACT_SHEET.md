@@ -2,9 +2,13 @@
 
 **Category:** Open-source developer tool, local AI project memory
 
-**Current public prerelease:** [`v1.1.0-alpha.14`](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.14) (`1.1.0a14` package metadata).
+**Current public prerelease:** [`v1.1.0-alpha.15`](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.15) (`1.1.0a15` package metadata).
 
-**Current update:** Unified Agent Setup connects reviewed host configuration,
+**Current update:** Project Passport checks the intended revision, shows
+discrepancies between files and work records, and rechecks the checkout before
+sharing a handoff. Preview is read-only. A task check never grants approval.
+
+**Agent setup:** Unified Agent Setup connects reviewed host configuration,
 consented prompt/reply capture and bounded session recall for Codex and Claude
 Code. A three-turn native Codex pilot recovered a corrected decision in a fresh
 session. Native Claude capture/recall and cross-host handoff remain unverified.

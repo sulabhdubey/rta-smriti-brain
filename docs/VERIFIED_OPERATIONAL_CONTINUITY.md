@@ -6,7 +6,7 @@ can exist in an accepted folder while the person reviewing it has not approved i
 ## Start with a read
 
 The preview, record review, revision target and verification budget options
-below are in the recovery candidate, not the original alpha.14 packages.
+below require v1.1.0-alpha.15 or later. They are not in the alpha.14 packages.
 Check `rta-brain resume --help` before using them on an installed build.
 
 Use the local CLI on an existing, indexed project. The examples use a fictional

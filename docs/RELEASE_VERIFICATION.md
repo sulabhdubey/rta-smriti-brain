@@ -1,5 +1,14 @@
 # Release Verification
 
+## v1.1.0-alpha.15 Verification
+
+See the [versioned release receipt](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.15)
+for the exact release commit, CI and native builds, hashes and provenance.
+Installed upgrade, rollback and reupgrade use the pinned alpha.14 source.
+Recovery checks exercise local revision changes, stale indexed evidence,
+cancelled verification and handoff delivery. The fictional demo is not a
+live-host pilot. Native Claude capture/recall and cross-host handoff remain unverified.
+
 ## v1.1.0-alpha.14 Verification
 
 The [versioned release receipt](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.14)

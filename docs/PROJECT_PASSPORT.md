@@ -78,7 +78,7 @@ snapshot requires a new preview; omitted records and unindexed filesystem change
 are not monitored by that revision. This is a point-in-time handoff, not a lease
 that constrains an external assistant or guarantees nothing changes after download.
 
-In the recovery candidate, the local console also compares the checkout and
+From v1.1.0-alpha.15, the local console also compares the checkout and
 target at preview and again before copy or download. A branch switch to a
 different commit requires another review, even if the database did not change.
 A specific target must be resolved and match. If no target was entered and the
