@@ -45,6 +45,25 @@ for (const width of [1440, 390]) {
       await page.goto(url.href);
       const passport = page.getByRole("region", { name: "Project Passport", exact: true });
       await expect(passport.getByLabel("Objective", { exact: true })).toHaveValue("Validate the queue release");
+      await expect(passport.getByText("Preliminary check", { exact: true })).toBeVisible();
+      await passport.getByRole("button", { name: "Check work records" }).click();
+      await expect(passport.getByText("Records checked", { exact: true })).toBeVisible();
+      await passport.getByText("Background activity", { exact: true }).click();
+      await expect(passport.getByText(/Index changes:/)).toBeVisible();
+      await passport.getByLabel("Task to verify").fill("queue release");
+      await passport.getByLabel("Target revision").fill("v0.0.0-alpha.500");
+      await passport.getByRole("button", { name: "Verify task" }).click();
+      await expect(passport.getByText("Task check", { exact: true })).toBeVisible();
+      await expect(passport.getByText(/Select a known local tag/)).toBeVisible();
+      await passport.getByLabel("Task to verify").fill("changed task");
+      await expect(passport.getByText("Task check", { exact: true })).toHaveCount(0);
+      await passport.getByRole("button", { name: "Check work records" }).click();
+      await expect(passport.getByText(/Select a known local tag/)).toBeVisible();
+      await passport.getByRole("button", { name: "Review draft" }).click();
+      await expect(passport.getByLabel("Next action", { exact: true })).toHaveValue(/Select a known local tag/);
+      await expect(passport.getByLabel("Reported evidence", { exact: true })).toHaveValue(/repository index/);
+      await passport.getByLabel("Target revision").fill("");
+      await expect(passport.getByRole("button", { name: "Review draft" })).toHaveCount(0);
       await passport.getByLabel("Objective", { exact: true }).fill("Ship a reliable timestamp migration");
       await passport.getByLabel("Next action", { exact: true }).fill("Run UTC boundary tests");
       await passport.getByRole("button", { name: "Save checkpoint", exact: true }).click();
@@ -61,6 +80,7 @@ for (const width of [1440, 390]) {
       await passport.getByRole("tab", { name: "Handoff", exact: true }).click();
       await expect(passport.getByRole("button", { name: "Preview handoff", exact: true })).toBeDisabled();
       await passport.getByLabel("Export label").fill("Client workspace");
+      if (width === 1440) await passport.getByLabel("Include local commit IDs").check();
       await passport.getByLabel("Include next action", { exact: true }).check();
       await passport.getByRole("button", { name: "Preview handoff", exact: true }).click();
       await expect(passport.getByLabel("Handoff preview")).toContainText("Run UTC boundary tests");
@@ -73,6 +93,8 @@ for (const width of [1440, 390]) {
       const bytes = await readFile(await file.path());
       const document = JSON.parse(bytes.toString("utf8"));
       expect(document.project_label).toBe("Client workspace");
+      if (width === 1440) expect(document.revision_context.checkout).toMatch(/^[0-9a-f]{12}$/);
+      else expect(document.revision_context).toBeUndefined();
       expect(document.checkpoint).toEqual({ next_action: "Run UTC boundary tests" });
       expect(document.decisions).toEqual([]);
       await passport.getByText("JSON checksum (SHA-256, not a signature)", { exact: true }).click();
@@ -104,6 +126,36 @@ for (const width of [1440, 390]) {
     } finally { await context.close(); await f.close(); }
   });
 }
+
+test("Stopping a check discards even a late positive response", async ({ page }) => {
+  const f = await fixture();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  try {
+    const url = new URL(f.url); url.searchParams.set("view", "passport");
+    let check, cancel;
+    await page.route("**/api/recovery", async route => {
+      const body = route.request().postDataJSON();
+      if (body.mode === "cancel") {
+        cancel = body.request_id;
+        release();
+        return route.fulfill({ json: { status: "ok", requested: false } });
+      }
+      if (body.mode !== "verify") return route.continue();
+      check = body.request_id;
+      await held;
+      return route.fulfill({ json: { safe_to_resume: true, reasons: [], checkpoint_version: 1 } });
+    });
+    await page.goto(url.href);
+    await page.getByLabel("Task to verify").fill("queue release");
+    await page.getByRole("button", { name: "Verify task" }).press("Enter");
+    await page.getByRole("button", { name: "Stop check" }).press("Enter");
+    await expect(page.getByText(/Check discarded/)).toBeVisible();
+    await expect(page.getByText(/Task check passed/)).toHaveCount(0);
+    expect(cancel).toMatch(/^[0-9a-f]{32}$/);
+    expect(cancel).toBe(check);
+  } finally { release(); await f.close(); }
+});
 
 test("Passport preserves drafts on failed save and retries failed reads", async ({ page }) => {
   const f = await fixture();

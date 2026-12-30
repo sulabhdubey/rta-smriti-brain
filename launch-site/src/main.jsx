@@ -34,7 +34,6 @@ const ciRunUrl = `${repositoryUrl}/actions/workflows/ci.yml`;
 const nativeRunUrl = `${repositoryUrl}/actions/workflows/binaries.yml`;
 const productHuntUrl = "https://www.producthunt.com/products/rta-smriti-brain?launch=rta-smriti-brain&utm_source=website&utm_medium=referral&utm_campaign=v11b_release";
 const featuredVideoUrl = "https://www.youtube.com/watch?v=AWzzmrCPe-A&t=1350s";
-const harnessInstituteUrl = "https://www.harness.institute/research/rta-smriti-brain-keeps-agent-memory-local";
 
 
 const installCommands = {
@@ -138,11 +137,6 @@ function RecognitionBand() {
       <div className="shell recognitionInner">
         <span><CircleDot size={13} /> Independent coverage</span>
         <div className="recognitionLinks">
-          <a href={harnessInstituteUrl} target="_blank" rel="noreferrer">
-            <strong>Research by Harness Institute</strong>
-            <small>Read the independent analysis</small>
-            <ExternalLink size={14} />
-          </a>
           <a href={featuredVideoUrl} target="_blank" rel="noreferrer">
             <strong>Featured on The Next New Thing</strong>
             <small>Watch the Rta-Smriti segment</small>
@@ -386,8 +380,8 @@ function ReleaseStory() {
     <section className="releaseStory" id="release">
       <div className="shell">
         <div className="sectionHeading rowHeading">
-          <div><span className="sectionIndex">02 / CURRENT PRERELEASE</span><h2>Unified Agent Setup: capture, then recall.</h2></div>
-          <div><p>One reviewed setup for Codex and Claude Code: back up host settings, opt into capture and disclosure, and recall bounded history in a new session. No new persistent worker or schema migration.</p><p>A three-turn native Codex pilot recovered a corrected decision. Native Claude capture/recall and cross-host handoff remain unverified. Selected context can reach the host's model provider; history is not automatically verified truth.</p><a href={`${repositoryUrl}/blob/main/docs/AGENT_SETUP.md`}>Read the setup and qualification guide <ArrowRight size={15} /></a></div>
+          <div><span className="sectionIndex">02 / CURRENT PRERELEASE</span><h2>Verified Operational Continuity: check before resuming.</h2></div>
+          <div><p>Compare the last handoff with current files, acceptance records and recorded job outcomes. Missing evidence or conflicting decisions pause the handoff for review.</p><p>A three-turn native Codex pilot recovered a corrected decision. Native Claude capture/recall and cross-host handoff remain unverified. Selected context can reach the host's model provider; history is not automatically verified truth.</p><a href={`${repositoryUrl}/blob/main/docs/VERIFIED_OPERATIONAL_CONTINUITY.md`}>Read the recovery guide <ArrowRight size={15} /></a></div>
         </div>
         <div className="releaseTrack">
           {releases.map(([version, title, copy], index) => <article className={index === releases.length - 1 ? "current" : ""} key={version}><span>{version}</span><strong>{title}</strong><p>{copy}</p></article>)}

@@ -78,6 +78,18 @@ snapshot requires a new preview; omitted records and unindexed filesystem change
 are not monitored by that revision. This is a point-in-time handoff, not a lease
 that constrains an external assistant or guarantees nothing changes after download.
 
+In the recovery candidate, the local console also compares the checkout and
+target at preview and again before copy or download. A branch switch to a
+different commit requires another review, even if the database did not change.
+A specific target must be resolved and match. If no target was entered and the
+tracking comparison fails, an unbound export remains historical notes only.
+
+**Include local commit IDs and revision comparison** is off by default.
+Selecting it includes short local commit IDs and the comparison state in both
+formats, never a branch name, repository URL or checkout path. Inspect the IDs
+before sharing. The comparison does not prove that the index matches the
+working files. It does not apply to the database-only MCP Passport profile.
+
 Known secret and absolute-path patterns are redacted, but detectors can miss names,
 client information and sensitive meaning, or over-redact benign text. Always review
 the exact handoff. Downloaded files and the clipboard are outside the brain's access

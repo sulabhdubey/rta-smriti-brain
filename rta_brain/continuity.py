@@ -840,29 +840,43 @@ def continuation_warnings(conn, project, checkpoint):
     return warnings
 
 
-def resume_task(conn, project, task, *, active_root=None, deep=False):
+def resume_task(conn, project, task, *, active_root=None, deep=False, target=None):
     """Explicit local session-start gate. Retrieval is advisory, not approval."""
     from .context import build_context_pack
     from .db import stale_check
+    from .recovery import next_step, revision_scope
 
     if not conn.execute("PRAGMA query_only").fetchone()[0]:
         raise ValueError("resume requires a query-only connection")
     snapshot = conn.execute("PRAGMA data_version").fetchone()[0]
-    readiness = operational_readiness(conn, project, active_root=active_root, read_only=True)
+    scope = revision_scope(conn, project, target, check_dirty=True)
+    if scope["blocked"]:
+        reasons = [scope["state"]]
+        return {"status": "blocked", "safe_to_resume": False, "scope": scope,
+                "reasons": reasons, "next_action": next_step(reasons), "can_act": False}
+    readiness = operational_readiness(conn, project, active_root=active_root, read_only=True,
+                                      target=target, include_event_count=False)
     reasons = list(readiness["reasons"])
     if not readiness["integrity"]["binding"]["ready"]:
-        return {"status": "blocked", "safe_to_resume": False, "reasons": reasons}
+        return {"status": "blocked", "safe_to_resume": False, "reasons": reasons,
+                "can_act": False, "next_action": next_step(["wrong_checkout"])}
     freshness = stale_check(conn, project, active_root=active_root, deep=deep,
                             refresh_hashes=deep, detail_limit=0)
     if freshness["state"] != "fresh":
         reasons.append("live_sources_not_fresh")
     diagnostics = {}
-    context = build_context_pack(conn, task, project, diagnostics=diagnostics)
+    context = build_context_pack(conn, task, project, diagnostics=diagnostics, target=target)
+    if diagnostics["scope"] != scope or revision_scope(conn, project, target, check_dirty=True) != scope:
+        reasons.append("concurrent_change")
+        context = ""
     if diagnostics["relevance"]["state"] != "sufficient":
-        reasons.append("insufficient_task_evidence")
-    if conn.execute("PRAGMA data_version").fetchone()[0] != snapshot:
+        reason = diagnostics["relevance"]["reason"]
+        reasons.append(reason if reason in {"index_evidence_changed", "index_evidence_unverified"}
+                       else "insufficient_task_evidence")
+    if conn.execute("PRAGMA data_version").fetchone()[0] != snapshot and "concurrent_change" not in reasons:
         reasons.append("concurrent_change")
     return {"status": "blocked" if reasons else "ok", "safe_to_resume": not reasons,
+            "can_act": False, "next_action": next_step(reasons) if reasons else "Review the handoff for this task.",
             "reasons": reasons, "freshness": freshness, "coverage": readiness["coverage"],
             "conflicts": readiness["work_state_conflicts"], "latest_checkpoint": readiness["latest_checkpoint"],
             "context_pack": context, **diagnostics}
@@ -874,6 +888,7 @@ def operational_readiness(
     repository_inspection: RepositoryInspection | None = None,
     database_quick_check: str | None = None,
     read_only: bool = False,
+    target: str | None = None,
 ) -> dict:
     if read_only:
         project_row = conn.execute(
@@ -918,6 +933,11 @@ def operational_readiness(
         if has_events else 0
     ) if include_event_count else None
     reasons = checkpoint_reasons(conn, project, checkpoint)
+    from .recovery import revision_scope
+
+    scope = revision_scope(conn, project, target)
+    if scope["blocked"]:
+        reasons.append(scope["state"])
     if checkpoint and checkpoint.get("source") == "agent":
         reasons.append("unverified_agent_checkpoint")
     elif checkpoint and checkpoint.get("source") == "continuity-daemon":
@@ -960,6 +980,7 @@ def operational_readiness(
         "database_healthy": integrity.get("sqlite_quick_check") == "ok" and bool(integrity.get("schema_current")),
         "continuation_ready": continuation_ready,
         "manual_continuation_ready": manual_continuation_ready,
+        "revision_state": scope["state"],
         "automatic_capture_ready": continuation_health["automatic_capture_ready"],
         "continuation_health": continuation_health,
         "operational_state": "ready" if continuation_ready else "operationally_not_ready",

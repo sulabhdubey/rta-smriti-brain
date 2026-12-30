@@ -129,6 +129,8 @@ def reconcile_ledgers(conn, project_id, root, *, ledger=None):
         coverage["complete"] = False
         conflicts.append({"type": "ledger_scope_unavailable"})
     budget = [MAX_ENTRIES]
+    from .observations import MAX_PROOF_BYTES, proof_matches
+    proof_budget = [MAX_PROOF_BYTES * 2]
     for row in rows[:MAX_LEDGERS]:
         try:
             sheet = checked_path(root, row["title"])
@@ -152,6 +154,15 @@ def reconcile_ledgers(conn, project_id, root, *, ledger=None):
                 if path in expected:
                     conflicts.append({"type": "duplicate_ledger_entry", "path": path.relative_to(root).as_posix()})
                 expected.add(path)
+                if "sha256" in record or "sha-256" in record:
+                    digest = record.get("sha256", record.get("sha-256", "")).lower()
+                    try:
+                        verified = re.fullmatch("[0-9a-f]{64}", digest) and proof_matches(
+                            root, {"path": record["path"], "sha256": digest}, proof_budget)
+                    except (ValueError, OSError, RuntimeError):
+                        verified = False
+                    if not verified:
+                        conflicts.append({"type": "ledger_content_unverified", "path": path.relative_to(root).as_posix()})
                 qa = [value for key, value in record.items()
                       if key == "qa" or key.endswith(" qa") or key in {"narrative / continuity", "text / brand"}]
                 if not qa or not all(map(_passed, qa)):

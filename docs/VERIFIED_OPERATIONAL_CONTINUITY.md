@@ -5,22 +5,44 @@ can exist in an accepted folder while the person reviewing it has not approved i
 
 ## Start with a read
 
+The preview, record review, revision target and verification budget options
+below are in the recovery candidate, not the original alpha.14 packages.
+Check `rta-brain resume --help` before using them on an installed build.
+
 Use the local CLI on an existing, indexed project. The examples use a fictional
 project called Atlas. Substitute its database and canonical project root. Keep
 terminal output private: it can contain local paths, decisions and source excerpts.
 
 ```powershell
 $db = ".\private\atlas.sqlite"
+rta-brain resume --preview --project atlas --db $db --root .\atlas --json
+rta-brain resume --review --project atlas --db $db --root .\atlas --json
 rta-brain resume "batch 4 accepted assets" --project atlas --db $db --root .\atlas --json
 rta-brain reconcile --project atlas --db $db --ledger content/batch-4/accepted-assets.md --json
 rta-brain operational-readiness --project atlas --db $db --json
 ```
 
-- `resume` checks project binding, live source freshness, task evidence, the
+- **Preview** checks the binding, locally known revision and checkpoint without
+  walking the files or running a database integrity scan. **Review** also
+  compares work records and shows up to 40 differences, local worker status,
+  recorded CPU time where available, and database size. Both are read-only,
+  return exit 2 even with no known blockers, and never authorize resumption.
+  A draft is a proposal, not an approval. The corresponding MCP operation
+  `brain_operational_readiness` takes `mode: "preview"` or `mode: "review"`;
+  it omits local paths, draft text and individual work records.
+- Saving a decision in Passport marks a reviewed checkpoint for reconsideration.
+  New seals record decision order even when both writes occur in one second.
+  For older seals, only strictly newer timestamps can establish that ordering.
+  A draft carries prior reported evidence forward; it does not revalidate it.
+- **Verify task** in Project Passport or `resume "task"` checks project binding, live source freshness, task evidence, the
   latest checkpoint, work state and truth diagnostics. Exit 0 means the **manual**
   checks passed; 2 means review the returned reasons; 1 is an error. A blocked
   result may contain historical context for investigation. It is not a go-ahead.
   Use `--deep` for a deliberate hash check; it bypasses the cache without writing it.
+  SQLite verification is paced and defaults to a 15-second budget. Use
+  `--budget-seconds 60` for a deliberate longer CLI check (maximum 120).
+  File and Git operations may finish later; late results cannot pass.
+  A timeout is not a clean bill of health. Check again after changes.
 - `reconcile` reports all registered work items plus the indexed acceptance ledgers.
   `--ledger` narrows ledger discovery, not registered work items. Inspect
   `coverage.complete` and `conflict_count`, not just command success. This is
@@ -36,6 +58,44 @@ rta-brain operational-readiness --project atlas --db $db --json
   grant access, start watchers, change consent, or authorize sending private
   content. When context is sent to an AI host, its provider may receive it.
 
+In Passport, **Stop check** asks the local server to cancel only the matching
+task. SQLite work stops cooperatively. An in-progress file or Git operation may
+finish first. A late result is discarded, even if the server had just finished.
+The last task-check time belongs to this open Passport view. A pass is a
+point-in-time observation, not a cached permission. Its banner expires after
+30 seconds or when the tab becomes hidden. Check again after any change.
+
+The size display uses SQLite page counts. Changes are relative to the first
+reading in this view, not total physical disk use including the write log,
+backups or captures. No automatic compaction or deletion is performed.
+
+## Confirm the intended version
+
+Search, context packs and resume compare the bound checkout to the **locally
+recorded** tracking branch where configured. They never fetch, switch branches or
+silently rebind. A new remote commit cannot be seen until you refresh Git refs
+yourself. A match describes checkout identity, not index freshness or approval.
+Without a tracking branch the default is local-only, not "latest release".
+
+Set `--target` to a local release tag such as `v1.2.3`, a commit ID, or
+`branch:main`. The equivalent field is `target` in MCP search and context packs.
+Use `checkout` only when the question really is about this local working copy.
+An explicit historical tag must match a local checkout; this is not time travel.
+Search keeps visible historical hits for inspection, while a mismatch suppresses
+actionable context. A revision-specific task check also rejects a dirty tree.
+For a matched revision, search and context packs recheck the visible file hits
+against their indexed text hashes (up to eight distinct files of 512,000 bytes
+each). Changed, unreadable or over-budget evidence cannot qualify the answer.
+This is not a full-tree scan or a check of unrelated memories. Public-only MCP
+queries cannot verify private Git refs.
+
+Before changing folders, use `resume --preview --root <candidate>` and inspect
+`binding`. A matching lineage but different checkout returns a rebind plan, not
+a write. Stop affected workers and close live MCP leases first. Only after human
+review use `root-rebind <candidate> --backup <new-private-backup> --project atlas --db $db`.
+Verify the new index and handoff before restarting selected workers. Keep the
+verified backup and the previous checkout for rollback.
+
 ## Reconcile files with decisions
 
 An indexed `accepted-assets.md` covers the adjacent `accepted/` folder and its
@@ -46,6 +106,13 @@ subfolders. For `content/<batch>/accepted-assets.md` the corresponding folder is
 | --- | --- | --- | --- | --- |
 | Clip A | assets/batch-4/accepted/clip-a.mp4 | pass | pass | accepted |
 | Clip B | n/a | failed | pending | deferred |
+
+An optional `SHA256` or `SHA-256` column binds a decision to the bytes that
+were reviewed. Missing, malformed, changed or over-budget proofs stay unverified
+(16 MiB per proof and 32 MiB per ledger review). Without checksums, matching
+paths and QA declarations do not prove that the media contents are unchanged.
+Correct the source ledger only when you have evidence, refresh its index, then
+repeat the review. Saving a checkpoint does not resolve a discrepancy.
 
 The older `Asset / Technical check / Acceptance decision` layout is also recognized.
 Dimensions alone are not a QA verdict. An unlisted file, a missing approved file,

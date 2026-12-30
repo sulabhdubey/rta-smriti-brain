@@ -1,4 +1,4 @@
-"""Bounded, query-only project handoffs. No file reads, capture or cloud calls."""
+"""Query-only handoffs. Only the local console additionally checks Git metadata."""
 
 import hashlib
 import json
@@ -108,7 +108,29 @@ def passport_snapshot(conn, project):
         conn.execute("RELEASE passport_snapshot")
 
 
-def passport_preview(conn, project, expected_revision, selection):
+def local_passport_preview(conn, project, expected_revision, selection, *, target=None,
+                           include_revision=False, expected_stamp=None):
+    """Recheck Git independent of the SQLite revision, outside the portable document."""
+    from .recovery import revision_scope
+
+    if type(include_revision) is not bool:
+        raise ValueError("include_revision must be a boolean")
+    scope = revision_scope(conn, project, target, check_dirty=True)
+    stamp = _digest({"scope": scope, "target": target, "include_revision": include_revision})
+    if expected_stamp is not None and stamp != expected_stamp:
+        raise ValueError("Checkout changed. Preview and review the handoff again.")
+    if (target is not None or include_revision) and scope["blocked"]:
+        raise ValueError("Review the checkout and target revision before exporting.")
+    if include_revision and not scope.get("checkout"):
+        raise ValueError("No local commit is available. Omit revision details to export historical notes.")
+    context = {key: scope[key] for key in ("checkout", "target", "state")} if include_revision else None
+    result = passport_preview(conn, project, expected_revision, selection, _revision_context=context)
+    result["review_stamp"] = stamp
+    result["revision_state"] = scope["state"]
+    return result
+
+
+def passport_preview(conn, project, expected_revision, selection, *, _revision_context=None):
     if not isinstance(selection, dict) or set(selection) - {"label", "checkpoint_fields", "decision_ids", "include_changes"}:
         raise ValueError("invalid Passport selection")
     fields = selection.get("checkpoint_fields", [])
@@ -141,8 +163,15 @@ def passport_preview(conn, project, expected_revision, selection):
         "decisions": [{key: value for key, value in by_id[i].items() if key != "id"} for i in ids],
         "changes": snapshot["changes"] if changes else None,
     }
+    if _revision_context:
+        document["revision_context"] = _revision_context
     document, redactions = redact_sensitive_data(document)
     lines = ["# Project Passport", "", _literal(document["project_label"]), "", document["boundary"], ""]
+    if "revision_context" in document:
+        context = document["revision_context"]
+        lines.extend(["## Local revision at preview (not proof of indexed contents)", "",
+                      _literal(f"Checkout: {context['checkout']}; target: {context['target'] or 'local only'}; "
+                               f"comparison: {context['state']}"), ""])
     for field, value in document["checkpoint"].items():
         lines.extend(["## " + CHECKPOINT_FIELDS[field], "", _literal(value or "(Not recorded)"), ""])
     if document["decisions"]:

@@ -1172,6 +1172,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_cmd = sub.add_parser("search", help="Search memories and indexed files")
     add_common_options(search_cmd)
     search_cmd.add_argument("query")
+    search_cmd.add_argument("--target", help="Local release tag, branch:NAME, commit ID, or checkout")
     search_cmd.add_argument("--project")
     search_cmd.add_argument("--limit", type=int, default=8)
     search_cmd.add_argument(
@@ -1790,6 +1791,7 @@ def build_parser() -> argparse.ArgumentParser:
     pack = sub.add_parser("context-pack", help="Build a compact task context pack")
     add_common_options(pack)
     pack.add_argument("task")
+    pack.add_argument("--target", help="Local release tag, branch:NAME, commit ID, or checkout")
     pack.add_argument("--project", default="default")
     pack.add_argument("--limit", type=int, default=8)
     pack.add_argument("--max-tokens", type=int, default=4000)
@@ -1864,7 +1866,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     resume = sub.add_parser("resume", help="Check live freshness, checkpoint and task evidence before resuming")
     add_common_options(resume)
-    resume.add_argument("task")
+    resume.add_argument("task", nargs="?")
+    resume.add_argument("--target", help="Local release tag, branch:NAME, commit ID, or checkout")
+    resume.add_argument("--budget-seconds", type=int, default=15, help="SQLite verification budget (1-120 seconds)")
+    review_mode = resume.add_mutually_exclusive_group()
+    review_mode.add_argument("--preview", action="store_true", help="Check blockers without scanning project files or database integrity")
+    review_mode.add_argument("--review", action="store_true", help="Also reconcile records; never authorizes resumption")
     resume.add_argument("--project", default="default")
     resume.add_argument("--root", help="Verify the active checkout matches this root")
     resume.add_argument("--deep", action="store_true", help="Recompute source hashes without writing the cache")
@@ -2830,6 +2837,7 @@ def main(argv=None) -> int:
             elif args.command == "ingest-thread":
                 payload = ingest_thread(conn, Path(args.path), project=args.project, title=args.title)
             elif args.command == "search":
+                from .recovery import scope_search
                 payload = search(
                     conn,
                     args.query,
@@ -2837,6 +2845,7 @@ def main(argv=None) -> int:
                     limit=args.limit,
                     record_recall=False,
                 )
+                scope_search(conn, args.project, payload, args.target)
                 payload["access"] = {
                     "mode": "read_only",
                     "writes_performed": False,
@@ -3050,7 +3059,8 @@ def main(argv=None) -> int:
                     raise ValueError(f"unknown context action: {args.context_action}")
             elif args.command == "context-pack":
                 payload = build_context_pack(
-                    conn, args.task, project=args.project, limit=args.limit, max_tokens=args.max_tokens
+                    conn, args.task, project=args.project, limit=args.limit, max_tokens=args.max_tokens,
+                    target=args.target,
                 )
             elif args.command == "stale-check":
                 payload = stale_check(
@@ -3671,9 +3681,18 @@ def main(argv=None) -> int:
                     payload.pop("checkpoint")
                     payload.pop("work_state")
             elif args.command == "resume":
-                from .continuity import resume_task
+                from .recovery import bounded_resume, recovery_review
 
-                payload = resume_task(conn, args.project, args.task, active_root=args.root, deep=args.deep)
+                if args.preview or args.review:
+                    if args.deep or args.task is not None:
+                        raise ValueError("preview and review do not perform full task or deep checks")
+                    payload = recovery_review(conn, args.project, target=args.target, active_root=args.root,
+                                              reconcile=args.review, local=True)
+                else:
+                    if not args.task or not args.task.strip():
+                        raise ValueError("full resume requires a task")
+                    payload = bounded_resume(conn, args.project, args.task, active_root=args.root,
+                                             deep=args.deep, target=args.target, seconds=args.budget_seconds)
                 if not payload["safe_to_resume"]:
                     exit_code = 2
             elif args.command == "operational-readiness":

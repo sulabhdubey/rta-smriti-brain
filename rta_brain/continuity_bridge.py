@@ -286,6 +286,10 @@ def preview_bridge(
         binding = verify_capture_project_binding(
             conn, project=project, active_root=root
         )
+        from .recovery import revision_scope
+
+        if revision_scope(conn, project)["blocked"]:
+            raise StaleHandoffError("checkout target requires local review")
         if selected["checkpoint_fields"]:
             from .continuity import continuation_warnings
             from .db import latest_checkpoint

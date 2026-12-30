@@ -231,7 +231,10 @@ class ReleaseArtifactTests(unittest.TestCase):
         ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
         video_audit = "npm audit --prefix launch-video --package-lock-only --audit-level=low"
 
-        self.assertIn("npm audit --audit-level=high", ci)
+        self.assertIn("npm audit --audit-level=moderate", ci)
+        for workflow in ("ci.yml", "binaries.yml"):
+            steps = (root / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+            self.assertLess(steps.index("prefetch(['python'])"), steps.index("python scripts/smoke_binary.py"))
         self.assertIn(video_audit, ci)
         self.assertLess(ci.index(video_audit), ci.index("npm run build"))
         self.assertTrue((root / "launch-video" / "package-lock.json").is_file())
