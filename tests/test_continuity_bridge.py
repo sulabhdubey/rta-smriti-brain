@@ -751,14 +751,15 @@ raise SystemExit(bridge.worker_main())
                 os.kill(helper_pid, signal.SIGTERM)
 
 
-def test_containment_failure_does_not_read_project(brain, capsys):
+def test_containment_failure_does_not_read_project(brain, capsys, monkeypatch):
     from argparse import Namespace
 
     from rta_brain.continuity_bridge_cli import RECURSION_GUARD, _run_worker
 
     database, _, _ = brain
+    # Replacing the entire environment loses empty Git config values on Windows.
+    monkeypatch.setenv(RECURSION_GUARD, "1")
     with (
-        patch.dict(os.environ, {RECURSION_GUARD: "1"}),
         patch(
             "rta_brain.continuity_bridge_cli.initialize_worker_containment",
             side_effect=OSError("denied"),

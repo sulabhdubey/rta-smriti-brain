@@ -11,12 +11,12 @@ from pathlib import Path
 from rta_brain import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
-EXPECTED_PYTHON_VERSION = "1.1.0a14"
-EXPECTED_DISPLAY_VERSION = "1.1.0-alpha.14"
-RELEASE_CANDIDATE = "v1.1.0-alpha.14"
+EXPECTED_PYTHON_VERSION = "1.1.0a15"
+EXPECTED_DISPLAY_VERSION = "1.1.0-alpha.15"
+RELEASE_CANDIDATE = "v1.1.0-alpha.15"
 PUBLISHED_CURRENT = RELEASE_CANDIDATE
-PUBLISHED_BASELINE = "v1.1.0-alpha.13"
-PUBLISHED_BASELINE_COMMIT = "f91995ba357aedaf735e633ebf4ea3ed5ef8503d"
+PUBLISHED_BASELINE = "v1.1.0-alpha.14"
+PUBLISHED_BASELINE_COMMIT = "d2386f01a7577898ab9de4a47e2f3302ef296dc6"
 
 
 class ReleaseMetadataTests(unittest.TestCase):
@@ -115,14 +115,14 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn('run(executable, "--json", "doctor", cwd=root)', binary_smoke)
         self.assertNotIn('"0.9.1a1" not in version', binary_smoke)
         self.assertLess(binary_smoke.index("root = Path(__file__)"), binary_smoke.index("expected_version = str(tomllib.loads"))
-        self.assertIn("v1.1B Alpha Operator Console", dashboard)
+        self.assertIn(f"{RELEASE_CANDIDATE} Operator Console", dashboard)
         self.assertIn(f"version: {RELEASE_CANDIDATE.removeprefix('v')}", citation)
         self.assertFalse((ROOT / "ROADMAP.md").exists())
         self.assertNotIn("ROADMAP.md", readme)
         self.assertIn("## [1.1.0-alpha] - 2026-09-05", changelog)
         self.assertIn(f"**Current public prerelease:** [`{RELEASE_CANDIDATE}`]", fact_sheet)
         self.assertIn("**Release bundle:** SHA-256 checksums", fact_sheet)
-        self.assertIn("## v1.1B Governed Federation", readme)
+        self.assertIn("## Verified Operational Continuity", readme)
         self.assertIn(f"Current release: {RELEASE_CANDIDATE}", readme)
         self.assertIn("docs/PROJECT_PASSPORT.md", readme)
         self.assertIn("Project Passport", launch_site)
@@ -141,16 +141,17 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn('"native_model_use_verified": False', binary_smoke)
         self.assertIn("docs/SOURCE_LENS.md", readme)
         self.assertIn("source-lens", binary_smoke)
-        self.assertIn("Harness Institute research", readme)
+        site_html = (ROOT / "launch-site" / "index.html").read_text(encoding="utf-8")
+        self.assertIn(RELEASE_CANDIDATE, site_html)
+        self.assertIn("Verified Operational Continuity", site_html)
         coverage_url = "https://www.harness.institute/research/rta-smriti-brain-keeps-agent-memory-local"
-        self.assertEqual(readme.count(coverage_url), 2)
-        self.assertIn(coverage_url, launch_site)
+        self.assertNotIn(coverage_url, readme + launch_site)
         self.assertNotIn("codexworkshop.com/research/rta-smriti", readme + launch_site)
         self.assertIn("Project Reality", launch_site)
         self.assertIn("project-reality-v1.1.0.png", launch_site)
         self.assertNotIn("Creator-Brief", readme + fact_sheet + launch_site)
         self.assertIn(f"/releases/tag/{RELEASE_CANDIDATE}", launch_site)
-        self.assertIn("Research by Harness Institute", launch_site)
+        self.assertIn("Featured on The Next New Thing", launch_site)
         self.assertIn("captured from v1.0.2", launch_site)
         self.assertIn('"--strictPort"', launch_qa)
         self.assertIn('"PYTHONPATH"', installed_smoke)
@@ -161,7 +162,7 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn("unexpectedServerExit", launch_qa)
         self.assertIn("Promise.race([runQa(), unexpectedServerExit])", launch_qa)
         self.assertIn("RTA_SMIRTI_QA_KILL_AFTER_CLAIM", launch_qa)
-        self.assertIn("## v1.1B Governed Federation", readme)
+        self.assertIn("**Governed federation:**", readme)
         self.assertNotIn("v1.0.1-alpha remains the current public prerelease", readme + release_notes)
         self.assertIn("## Project Reality In v1", usage)
         self.assertIn("--json cognition --project", usage)

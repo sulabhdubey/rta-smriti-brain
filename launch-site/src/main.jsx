@@ -28,13 +28,12 @@ import {
 import "./styles.css";
 
 const repositoryUrl = import.meta.env.VITE_REPOSITORY_URL || "https://github.com/sulabhdubey/rta-smriti-brain";
-const releaseUrl = `${repositoryUrl}/releases/tag/v1.1.0-alpha.14`;
-const releaseNotesUrl = `${repositoryUrl}/blob/main/docs/RELEASE_NOTES_v1.1.0-alpha.14.md`;
+const releaseUrl = `${repositoryUrl}/releases/tag/v1.1.0-alpha.15`;
+const releaseNotesUrl = `${repositoryUrl}/blob/main/docs/RELEASE_NOTES_v1.1.0-alpha.15.md`;
 const ciRunUrl = `${repositoryUrl}/actions/workflows/ci.yml`;
 const nativeRunUrl = `${repositoryUrl}/actions/workflows/binaries.yml`;
 const productHuntUrl = "https://www.producthunt.com/products/rta-smriti-brain?launch=rta-smriti-brain&utm_source=website&utm_medium=referral&utm_campaign=v11b_release";
 const featuredVideoUrl = "https://www.youtube.com/watch?v=AWzzmrCPe-A&t=1350s";
-const harnessInstituteUrl = "https://www.harness.institute/research/rta-smriti-brain-keeps-agent-memory-local";
 
 
 const installCommands = {
@@ -112,7 +111,7 @@ function Hero() {
       <div className="heroScrim" />
       <HeroGraph />
       <div className="heroContent shell">
-        <div className="eyebrow"><LockKeyhole size={14} /> v1.1 alpha.14 · Verified Operational Continuity · Local-first</div>
+        <div className="eyebrow"><LockKeyhole size={14} /> v1.1 alpha.15 · Verified Operational Continuity · Local-first</div>
         <h1>Rta-Smriti Brain</h1>
         <p className="heroLead">A sovereign project-memory layer that reconciles repository evidence, temporal truth, decisions, work state, and local media into an inspectable reality for the next AI task.</p>
         <p className="buildCredit">Conceived and researched by <a href="https://github.com/sulabhdubey">Sulabh Dubey</a>. Built with <a href="https://openai.com/codex/">OpenAI Codex</a> as the primary AI engineering agent under maintainer review.</p>
@@ -138,11 +137,6 @@ function RecognitionBand() {
       <div className="shell recognitionInner">
         <span><CircleDot size={13} /> Independent coverage</span>
         <div className="recognitionLinks">
-          <a href={harnessInstituteUrl} target="_blank" rel="noreferrer">
-            <strong>Research by Harness Institute</strong>
-            <small>Read the independent analysis</small>
-            <ExternalLink size={14} />
-          </a>
           <a href={featuredVideoUrl} target="_blank" rel="noreferrer">
             <strong>Featured on The Next New Thing</strong>
             <small>Watch the Rta-Smriti segment</small>
@@ -340,7 +334,7 @@ function Install() {
   return (
     <section className="installSection" id="install">
       <div className="shell installGrid">
-        <div><span className="sectionIndex">08 / START LOCAL</span><h2>Install locally. Start a project in one command.</h2><p>The v1 prerelease ships verified source, standalone binaries for Windows, macOS, and Linux, a universal wheel, SBOMs, and checksums.</p><p><a href={releaseNotesUrl}>v1.1.0-alpha.14 release notes</a> · <a href={releaseUrl}>Release assets</a> · <a href={ciRunUrl}>CI matrix</a> · <a href={nativeRunUrl}>Native builds</a></p><p><a href="./evidence-demo/">Inspect the executable evidence demo</a>: corrections, recorded checks, conflicts and a context receipt.</p><p>Check <a href={`${repositoryUrl}/blob/main/docs/VERIFIED_OPERATIONAL_CONTINUITY.md`}>what is safe to resume</a> or <a href={`${repositoryUrl}/blob/main/docs/AGENT_SETUP.md`}>review Unified Agent Setup</a> for optional capture and recall. Normal AI host use can consume subscription or API usage.</p></div>
+        <div><span className="sectionIndex">08 / START LOCAL</span><h2>Install locally. Start a project in one command.</h2><p>The v1 prerelease ships verified source, standalone binaries for Windows, macOS, and Linux, a universal wheel, SBOMs, and checksums.</p><p><a href={releaseNotesUrl}>v1.1.0-alpha.15 release notes</a> · <a href={releaseUrl}>Release assets</a> · <a href={ciRunUrl}>CI matrix</a> · <a href={nativeRunUrl}>Native builds</a></p><p><a href="./evidence-demo/">Inspect the executable evidence demo</a>: corrections, recorded checks, conflicts and a context receipt.</p><p>Check <a href={`${repositoryUrl}/blob/main/docs/VERIFIED_OPERATIONAL_CONTINUITY.md`}>what is safe to resume</a> or <a href={`${repositoryUrl}/blob/main/docs/AGENT_SETUP.md`}>review Unified Agent Setup</a> for optional capture and recall. Normal AI host use can consume subscription or API usage.</p></div>
         <div>
           <div className="platformSwitch" role="tablist" aria-label="Installation platform">
             {Object.entries(labels).map(([id, label]) => <button key={id} role="tab" aria-selected={platform === id} onClick={() => setPlatform(id)}>{label}</button>)}
@@ -381,13 +375,14 @@ function ReleaseStory() {
     ["v1.1.0-alpha.12", "Unified Agent Setup", "Review host settings, explicitly consent to prompt/reply capture and model disclosure, then recall bounded history. Native Codex pilot verified; Claude model handoff remains unverified."],
     ["v1.1.0-alpha.13", "Evidence status preserved", "Carry recorded validator failures, expiry and explicit conflicts into compiled context. Inspect the fictional proof and selection receipt. Checks remain explicit, not automatic semantic revalidation."],
     ["v1.1.0-alpha.14", "Verified Operational Continuity", "Check the latest handoff against current files, approvals and recorded job outcomes before resuming. Missing evidence stays visible."],
+    ["v1.1.0-alpha.15", "Verified project recovery", "Check the intended revision, inspect missing evidence and stop a task check without approving anything. Passport rechecks the checkout before sharing."],
   ];
   return (
     <section className="releaseStory" id="release">
       <div className="shell">
         <div className="sectionHeading rowHeading">
-          <div><span className="sectionIndex">02 / CURRENT PRERELEASE</span><h2>Unified Agent Setup: capture, then recall.</h2></div>
-          <div><p>One reviewed setup for Codex and Claude Code: back up host settings, opt into capture and disclosure, and recall bounded history in a new session. No new persistent worker or schema migration.</p><p>A three-turn native Codex pilot recovered a corrected decision. Native Claude capture/recall and cross-host handoff remain unverified. Selected context can reach the host's model provider; history is not automatically verified truth.</p><a href={`${repositoryUrl}/blob/main/docs/AGENT_SETUP.md`}>Read the setup and qualification guide <ArrowRight size={15} /></a></div>
+          <div><span className="sectionIndex">02 / CURRENT PRERELEASE</span><h2>Verified Operational Continuity: check before resuming.</h2></div>
+          <div><p>Compare the last handoff with current files, acceptance records and recorded job outcomes. Missing evidence or conflicting decisions pause the handoff for review.</p><p>A three-turn native Codex pilot recovered a corrected decision. Native Claude capture/recall and cross-host handoff remain unverified. Selected context can reach the host's model provider; history is not automatically verified truth.</p><a href={`${repositoryUrl}/blob/main/docs/VERIFIED_OPERATIONAL_CONTINUITY.md`}>Read the recovery guide <ArrowRight size={15} /></a></div>
         </div>
         <div className="releaseTrack">
           {releases.map(([version, title, copy], index) => <article className={index === releases.length - 1 ? "current" : ""} key={version}><span>{version}</span><strong>{title}</strong><p>{copy}</p></article>)}

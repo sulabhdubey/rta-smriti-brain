@@ -104,7 +104,7 @@ def probe_render(root, path, sha256, executable):
         raise ValueError("render dimensions could not be verified") from exc
 
 
-def _matches(root, record, budget):
+def proof_matches(root, record, budget):
     path = checked_path(root, record["path"])
     before = path.lstat()
     if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
@@ -152,7 +152,7 @@ def conflict(root, record, budget):
         return "render_settings_unverified"
     if "path" in record:
         try:
-            if not _matches(root, record, budget):
+            if not proof_matches(root, record, budget):
                 return "output_unverified"
         except (ValueError, OSError, RuntimeError):
             return "output_unverified"

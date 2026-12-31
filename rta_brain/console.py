@@ -108,7 +108,7 @@ from .multimodal import (
     verify_multimodal_source,
 )
 from .parsers import ParserRegistry
-from .passport import passport_preview, passport_snapshot
+from .passport import local_passport_preview, passport_snapshot
 from .impact import impact_preview, impact_report, limit_impact_connection
 from .platform_paths import canonicalize_system_root_alias
 from .portability import (
@@ -1779,6 +1779,9 @@ def is_authorized_request(handler: BaseHTTPRequestHandler, config: ConsoleConfig
 def make_handler(config: ConsoleConfig):
     static_dir = Path(__file__).resolve().parent / "static"
     project_refresh_lock = threading.Lock()
+    recovery_lock = threading.Lock()
+    cancel_lock = threading.Lock()
+    pending_checks = {}
 
     class ConsoleHandler(BaseHTTPRequestHandler):
         server_version = "RtaSmritiConsole/0.1"
@@ -2523,6 +2526,63 @@ def make_handler(config: ConsoleConfig):
                         conn.close()
                     self._json(result)
                     return
+                if self.path == "/api/recovery":
+                    from .recovery import bounded_resume, interrupted_verification, recovery_review
+
+                    mode = payload.get("mode", "preview")
+                    if mode not in ("preview", "review", "verify", "cancel"):
+                        raise ValueError("invalid recovery mode")
+                    database = resolve_brain_db(config, payload["db_path"])
+                    project = payload["project"]
+                    target = payload.get("target")
+                    request_id = payload.get("request_id")
+                    if not isinstance(project, str) or ((request_id is not None or mode == "cancel") and
+                            (not isinstance(request_id, str) or not re.fullmatch("[0-9a-f]{32}", request_id))):
+                        raise ValueError("invalid recovery request")
+                    key = (database, project, request_id)
+                    if mode == "cancel":
+                        with cancel_lock:
+                            pending = pending_checks.get(key)
+                            if pending is not None:
+                                pending.set()
+                        self._json({"status": "ok", "requested": pending is not None})
+                        return
+                    if not recovery_lock.acquire(blocking=False):
+                        raise ValueError("A recovery check is already running. Retry when it finishes.")
+                    stop = threading.Event()
+                    try:
+                        if mode == "verify" and request_id:
+                            with cancel_lock:
+                                pending_checks[key] = stop
+                        conn = _open_db_read_only(database)
+                        try:
+                            if mode == "verify":
+                                checkpoint = latest_checkpoint(conn, project, initialize_schema=False)
+                                version = (checkpoint or {}).get("version", 0)
+                                if payload.get("expected_version") != version:
+                                    raise ValueError("Checkpoint changed. Refresh Passport before verifying.")
+                                check = bounded_resume(conn, project, payload.get("task"), target=target,
+                                                       cancelled=stop.is_set)
+                                result = {key: check[key] for key in (
+                                    "status", "safe_to_resume", "reasons", "scope", "next_action"
+                                ) if key in check}
+                                current = latest_checkpoint(conn, project, initialize_schema=False)
+                                if (current or {}).get("version", 0) != version:
+                                    raise ValueError("Checkpoint changed during verification. Refresh Passport.")
+                                result.update(can_act=False, verification="task", checkpoint_version=version)
+                            else:
+                                result = recovery_review(conn, project, target=target,
+                                                         reconcile=mode == "review", local=True)
+                        finally:
+                            conn.close()
+                    finally:
+                        with cancel_lock:
+                            pending_checks.pop(key, None)
+                        recovery_lock.release()
+                    if stop.is_set():
+                        result = interrupted_verification("verification_cancelled")
+                    self._json(result)
+                    return
                 if self.path == "/api/passport":
                     action = payload.get("action", "inspect")
                     if action not in ("inspect", "preview"):
@@ -2531,8 +2591,10 @@ def make_handler(config: ConsoleConfig):
                     try:
                         result = (
                             passport_snapshot(conn, payload["project"])
-                            if action == "inspect" else passport_preview(
+                            if action == "inspect" else local_passport_preview(
                                 conn, payload["project"], payload.get("revision"), payload.get("selection"),
+                                target=payload.get("target"), include_revision=payload.get("include_revision", False),
+                                expected_stamp=payload.get("review_stamp"),
                             )
                         )
                     finally:

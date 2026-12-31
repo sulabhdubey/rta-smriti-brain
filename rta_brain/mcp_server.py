@@ -400,6 +400,7 @@ TOOLS = [
         "Search Rta-Smriti memories and indexed repository chunks.",
         {
             "query": {"type": "string", "description": "Search query."},
+            "target": {"type": "string", "maxLength": 128, "description": "Local release tag, branch:NAME, commit or checkout."},
             "project": {"type": "string", "description": "Project memory bank name."},
             "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 8},
             "privacy_ceiling": {
@@ -460,6 +461,7 @@ TOOLS = [
         "Build a compact task context pack with pramana tags and stale status.",
         {
             "task": {"type": "string", "description": "Task or question to prepare context for."},
+            "target": {"type": "string", "maxLength": 128, "description": "Local release tag, branch:NAME, commit or checkout."},
             "project": {"type": "string", "description": "Project memory bank name."},
             "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 8},
             "max_tokens": {"type": "integer", "minimum": 256, "maximum": 100000, "default": 4000},
@@ -647,7 +649,10 @@ TOOLS = [
         ["item_type", "external_id"],
     ),
     tool_schema("brain_reconcile", "Reconcile structured work state with the local filesystem.", {"project": {"type": "string"}}),
-    tool_schema("brain_operational_readiness", "Distinguish database health from task continuation readiness.", {"project": {"type": "string"}}),
+    tool_schema("brain_operational_readiness", "Distinguish full database health from a preliminary return-to-work review.", {
+        "project": {"type": "string"}, "mode": {"type": "string", "enum": ["preview", "review", "full"]},
+        "target": {"type": "string", "maxLength": 128},
+    }),
     tool_schema("brain_continuity_status", "Report managed Codex transcript capture and checkpoint lifecycle health.", {"project": {"type": "string"}}),
     tool_schema(
         "brain_continuity_control",
@@ -2137,7 +2142,7 @@ class RtaBrainMcpServer:
         )
         with guard:
             lock_free_read = name in {
-                "brain_search", "brain_context_pack", "brain_project_passport",
+                "brain_search", "brain_context_pack", "brain_project_passport", "brain_operational_readiness",
                 "brain_retrieve", "brain_source_lens", "brain_impact",
             }
             conn, db_path, project = self._open_project(
@@ -2244,6 +2249,7 @@ class RtaBrainMcpServer:
             }
             return text_result(json_text(payload), payload)
         if name == "brain_search":
+            from .recovery import scope_search
             requested, effective, limited = _effective_privacy_ceiling(
                 args.get("privacy_ceiling", "internal"),
                 self.maximum_privacy_ceiling,
@@ -2264,6 +2270,7 @@ class RtaBrainMcpServer:
                 maximum_ceiling=self.maximum_privacy_ceiling,
                 request_limited=limited,
             )
+            scope_search(conn, project, payload, args.get("target"), public=effective == "public")
             return text_result(json_text(payload), payload)
         if name == "brain_retrieve":
             requested, effective, limited = _effective_privacy_ceiling(
@@ -2323,6 +2330,7 @@ class RtaBrainMcpServer:
                 conn, str(args["task"]), project=project, limit=int(args.get("limit", 8)),
                 max_tokens=int(args.get("max_tokens", 4_000)),
                 privacy_ceiling=self.maximum_privacy_ceiling,
+                target=args.get("target"),
             )
             return text_result(text)
         if name == "brain_context_compile":
@@ -2575,6 +2583,14 @@ class RtaBrainMcpServer:
             payload = _operational_summary(reconcile_work_items(conn, project, initialize_schema=False))
             return text_result(json_text(payload), payload)
         if name == "brain_operational_readiness":
+            from .recovery import recovery_review
+            mode = args.get("mode", "full")
+            if mode in ("preview", "review"):
+                payload = recovery_review(conn, project, target=args.get("target"),
+                                          active_root=self.expected_root, reconcile=mode == "review")
+                return text_result(json_text(payload), payload)
+            if mode != "full" or "target" in args:
+                raise ValueError("a revision target requires preview or review mode")
             lifecycle = public_continuity_status(continuity_status(db_path, project))
             payload = operational_readiness(
                 conn, project, lifecycle=lifecycle,

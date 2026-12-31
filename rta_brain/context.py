@@ -100,7 +100,9 @@ def build_context_pack(
     privacy_ceiling: str | None = None,
     *,
     diagnostics: dict | None = None,
+    target: str | None = None,
 ) -> str:
+    from .recovery import scope_search
     if not 256 <= int(max_tokens) <= 100_000:
         raise ValueError("max_tokens must be between 256 and 100,000")
     results = filter_search_results_by_privacy(
@@ -115,9 +117,13 @@ def build_context_pack(
     )
     selected_ceiling = _privacy_class(privacy_ceiling)
     public_projection = selected_ceiling == "public"
-    relevance = retrieval_relevance(task, project, results)
+    results["retrieval"]["relevance"] = retrieval_relevance(task, project, results)
+    scope_search(conn, project, results, target, public=public_projection)
+    relevance = results["retrieval"]["relevance"]
+    scope = results["retrieval"]["scope"]
     if diagnostics is not None:
         diagnostics["relevance"] = relevance
+        diagnostics["scope"] = scope
     stale = {} if public_projection else indexed_freshness(conn, project=project)
     stale_status = stale.get("state", "unknown")
     project_row = None if public_projection else conn.execute(
@@ -138,6 +144,7 @@ def build_context_pack(
         f"Task: {_bounded_text(task, 600)}",
         f"Retrieval relevance: {relevance['state']}",
         f"Retrieval reason: {relevance['reason']}",
+        f"Revision scope: {scope['state']} (local evidence only)",
     ]
     if not public_projection:
         lines[3:3] = [
@@ -321,6 +328,8 @@ def build_context_pack(
 
 
 def build_continuation_prompt(conn, project: str = "default") -> str:
+    from .recovery import revision_scope
+
     checkpoint = latest_checkpoint(conn, project)
     project_row = conn.execute("SELECT root_path FROM projects WHERE name = ?", (project,)).fetchone()
     root_path = project_row["root_path"] if project_row else None
@@ -334,6 +343,9 @@ def build_continuation_prompt(conn, project: str = "default") -> str:
         from .continuity import continuation_warnings
 
         warnings = continuation_warnings(conn, project, checkpoint)
+        scope = revision_scope(conn, project)
+        if scope["blocked"]:
+            warnings.append(scope["state"])
         if warnings:
             lines.append("Historical only; verify before resuming: " + ", ".join(warnings))
         lines.extend([

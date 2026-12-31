@@ -19,6 +19,21 @@
 .passportTabs button { border: none; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; min-height: 44px; padding: 10px 2px; }
 .passportTabs button[aria-selected="true"] { border-bottom-color: #82ddd0; background: #1c2b26; color: #b4ffee; }
 .passportPanel { padding-top: 20px; }
+.passportRecovery { margin: 0 0 24px; border-bottom: 1px solid #52625b; padding-bottom: 14px; overflow-wrap: anywhere; }
+.passportRecovery .passportSectionHeading { margin-bottom: 12px; }
+.recoveryControls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; }
+.recoveryControls label { display: grid; flex: 1 1 220px; min-width: 0; gap: 6px; font-size: 13px; color: #c5d2cd; }
+.recoveryControls input { width: 100%; min-width: 0; padding: 10px; background: #121e1d; border: 1px solid #778d87; color: #eef7f3; border-radius: 5px; }
+.recoveryScope { display:flex; flex-wrap:wrap; gap: 4px 16px; color: #c5d2cd; }
+.recoveryScope span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.recoveryScope span code { display: inline; padding: 2px 5px; margin: 0; }
+.recoveryControls input::placeholder { color: #a3b6b1; }
+.recoveryResult { color: #b4ffee; }
+.passportRecovery ul { max-height: 240px; overflow-y: auto; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+.passportRecovery details { padding: 8px 0; margin-bottom: 8px; }
+.passportRecovery summary { cursor: pointer; }
+.passportRecovery li + li { margin-top: 6px; }
+.passportRecovery :focus-visible { outline: 2px solid #82ddd0; outline-offset: 2px; }
 .passportPanel h2 { font-size: 18px; margin: 0; line-height: 1.5; }
 .passportPanel h3 { font-size: 14px; margin: 0 0 14px; }
 .passportPanel p { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }

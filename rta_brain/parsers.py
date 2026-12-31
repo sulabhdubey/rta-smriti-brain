@@ -394,10 +394,17 @@ class TreeSitterParser:
     name = "tree-sitter"
 
     def __init__(self) -> None:
+        self._local_languages = frozenset()
         try:
-            from tree_sitter_language_pack import get_parser
+            from tree_sitter_language_pack import downloaded_languages, get_parser
         except ImportError:
             get_parser = None
+        else:
+            # The pack's get_parser() can fetch a manifest. Auto selection is local-only.
+            try:
+                self._local_languages = frozenset(downloaded_languages())
+            except (OSError, RuntimeError, ValueError):
+                pass
         self._get_parser = get_parser
 
     @property
@@ -565,7 +572,9 @@ class ParserRegistry:
     def parse(self, path: Path, text: str, parser_name: str = "regex") -> ParseResult:
         if parser_name == "auto":
             tree_sitter = self._parsers["tree-sitter"]
-            if bool(getattr(tree_sitter, "available", False)):
+            cached = (not isinstance(tree_sitter, TreeSitterParser)
+                      or TREE_SITTER_LANGUAGES.get(path.suffix.lower()) in tree_sitter._local_languages)
+            if cached and bool(getattr(tree_sitter, "available", False)):
                 try:
                     result = tree_sitter.parse(path, text)
                     result.parser = "auto:tree-sitter"

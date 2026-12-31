@@ -84,6 +84,9 @@ def seal_checkpoint(conn, project, pid, checkpoint_id, fence):
         "format": 1, "project": project, "checkpoint": checkpoint,
         "previous": previous[0] if previous else None, "capture_fence": fence,
         "manifest": _manifest(conn, pid), "event_id": _event_id(conn, pid),
+        "memory_id": conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM memories WHERE project_id=?", (pid,)
+        ).fetchone()[0],
         "work_digest": work_digest, "work_state": work_state,
         "work_state_complete": work_digest is not None,
     }, sort_keys=True, separators=(",", ":"))
@@ -168,6 +171,15 @@ def checkpoint_reasons(conn, project, checkpoint):
         "('user.approval.v1','user.decision.v1','tool.completed.v1','tool.failed.v1') LIMIT 1",
         (pid, handoff["capture_fence"]),
     ).fetchone()
-    if pending_session or pending_capture:
+    # Passport decisions are recorded as memories, not session events. Use an
+    # insertion fence because timestamps have only second precision.
+    pending_decision = conn.execute(
+        "SELECT 1 FROM memories m JOIN memory_provenance p ON p.memory_id=m.id "
+        "WHERE m.project_id=? AND m.id>? AND m.type='decision' AND m.status='active' "
+        "AND (? IS NOT NULL OR m.created_at>?) AND CASE WHEN json_valid(p.metadata_json) "
+        "THEN json_extract(p.metadata_json, '$.source')='passport-operator' ELSE 0 END LIMIT 1",
+        (pid, handoff.get("memory_id", 0), handoff.get("memory_id"), checkpoint["updated_at"]),
+    ).fetchone()
+    if pending_session or pending_capture or pending_decision:
         reasons.append("checkpoint_required")
     return reasons

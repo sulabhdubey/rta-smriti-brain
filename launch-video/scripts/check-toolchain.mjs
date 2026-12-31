@@ -9,6 +9,11 @@ import { bundle } from "@remotion/bundler";
 const require = createRequire(import.meta.url);
 const videoRoot = fileURLToPath(new URL("../", import.meta.url));
 const zodPath = require.resolve("zod");
+const manifest = JSON.parse(await readFile(join(videoRoot, "package.json"), "utf8"));
+for (const name of ["@remotion/cli", "@remotion/transitions", "@remotion/studio", "remotion"]) {
+  const pkg = JSON.parse(await readFile(join(videoRoot, "node_modules", name, "package.json"), "utf8"));
+  assert.equal(pkg.version, manifest.dependencies.remotion, name + " must match the video runtime");
+}
 
 // Check resolution from the actual consumers, not only from this script.
 for (const consumer of ["@remotion/studio", "@remotion/studio-server"]) {

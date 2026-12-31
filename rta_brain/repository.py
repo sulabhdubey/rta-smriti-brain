@@ -92,6 +92,7 @@ def _git_environment() -> dict[str, str]:
     }
     environment.update({
         "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_NO_LAZY_FETCH": "1",
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_PAGER": "cat",
         "GIT_EXTERNAL_DIFF": "",

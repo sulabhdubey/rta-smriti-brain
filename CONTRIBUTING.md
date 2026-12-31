@@ -94,6 +94,10 @@ Do not open a public issue for a vulnerability or include exploit details in Dis
 
 ## Release Checklist
 
+- Check README and launch-site destinations with `node scripts/check_primary_links.mjs`.
+  After publication, run it with `--live` to check the five public destinations.
+  A redirect, access denial or timeout requires review; HTTP success alone does
+  not certify the linked content or video playback.
 - Tests pass.
 - Compile check passes.
 - README examples match the current CLI.
