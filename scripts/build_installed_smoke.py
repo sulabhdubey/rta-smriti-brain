@@ -20,8 +20,8 @@ from package_release_artifacts import (
 
 from rta_brain.repository import run_git_inspection
 
-BASELINE_REF = "v1.1.0-alpha.14"
-BASELINE_COMMIT = "d2386f01a7577898ab9de4a47e2f3302ef296dc6"
+BASELINE_REF = "v1.1.0-alpha.15"
+BASELINE_COMMIT = "f61950ec5b9137b2262c00f6f9751bf9092e35ce"
 MAX_BASELINE_ARCHIVE_ENTRIES = 20_000
 MAX_BASELINE_ARCHIVE_BYTES = 256 * 1024 * 1024
 MAX_BASELINE_ENTRY_BYTES = 32 * 1024 * 1024

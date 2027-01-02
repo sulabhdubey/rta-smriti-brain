@@ -32,7 +32,7 @@ from .capture import (
 from .capture_control import capture_diagnostics, capture_replay, capture_status_report
 from .capture_types import CapturePolicy
 from .cognition import cognition_snapshot
-from .context import build_context_pack, build_continuation_prompt
+from .context import build_context_pack, build_continuation_prompt, candidate_window
 from .context_host import compile_context_for_agent, explain_context_for_agent
 from .continuity import (
     append_event,
@@ -309,6 +309,7 @@ def _filter_search_payload(
     effective_ceiling: str,
     maximum_ceiling: str,
     request_limited: bool,
+    limit: int | None = None,
 ) -> dict[str, Any]:
     ceiling_rank = MCP_PRIVACY_RANKS[effective_ceiling]
     result = copy.deepcopy(payload)
@@ -329,7 +330,7 @@ def _filter_search_payload(
                 filtered += 1
                 continue
             accepted.append(item)
-        visible[collection] = accepted
+        visible[collection] = accepted[:limit]
         filtered_counts[collection] = filtered
     related_claim_ids = {
         str(related_id)
@@ -2143,7 +2144,7 @@ class RtaBrainMcpServer:
         with guard:
             lock_free_read = name in {
                 "brain_search", "brain_context_pack", "brain_project_passport", "brain_operational_readiness",
-                "brain_retrieve", "brain_source_lens", "brain_impact",
+                "brain_retrieve", "brain_source_lens", "brain_impact", "brain_continuation_prompt",
             }
             conn, db_path, project = self._open_project(
                 args.get("project") or self.default_project,
@@ -2250,6 +2251,7 @@ class RtaBrainMcpServer:
             return text_result(json_text(payload), payload)
         if name == "brain_search":
             from .recovery import scope_search
+            limit = max(1, int(args.get("limit", 8)))
             requested, effective, limited = _effective_privacy_ceiling(
                 args.get("privacy_ceiling", "internal"),
                 self.maximum_privacy_ceiling,
@@ -2258,7 +2260,7 @@ class RtaBrainMcpServer:
                 conn,
                 str(args["query"]),
                 project=project,
-                limit=int(args.get("limit", 8)),
+                limit=candidate_window(limit),
                 record_recall=False,
             )
             payload = _filter_search_payload(
@@ -2269,6 +2271,7 @@ class RtaBrainMcpServer:
                 effective_ceiling=effective,
                 maximum_ceiling=self.maximum_privacy_ceiling,
                 request_limited=limited,
+                limit=limit,
             )
             scope_search(conn, project, payload, args.get("target"), public=effective == "public")
             return text_result(json_text(payload), payload)
@@ -2330,6 +2333,7 @@ class RtaBrainMcpServer:
                 conn, str(args["task"]), project=project, limit=int(args.get("limit", 8)),
                 max_tokens=int(args.get("max_tokens", 4_000)),
                 privacy_ceiling=self.maximum_privacy_ceiling,
+                checkpoint_mask=_MCP_REDACTION_MARKER,
                 target=args.get("target"),
             )
             return text_result(text)
@@ -2518,7 +2522,7 @@ class RtaBrainMcpServer:
             return text_result(json_text(payload), payload)
         if name == "brain_continuation_prompt":
             return text_result(_redact_mcp_continuation_prompt(
-                build_continuation_prompt(conn, project=project)
+                build_continuation_prompt(conn, project=project, checkpoint_mask=_MCP_REDACTION_MARKER)
             ))
         if name == "brain_session_event":
             payload = append_event(

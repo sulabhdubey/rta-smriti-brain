@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "name": "Fictional workshop recall",
+  "documents": [
+    {
+      "path": "batch-04/accepted-assets.md",
+      "text": "Fixture K47 rejected for glare. The option under review is matte glass, not an approved substitution."
+    },
+    {
+      "path": "archive/batch-04/accepted-assets.md",
+      "text": "K47 K47 approved. Preliminary inventory."
+    },
+    {
+      "path": "batch-03/accepted-assets.md",
+      "text": "K47 accepted during an earlier run. Inspect seal integrity."
+    },
+    {
+      "path": "batch-04/handoff.md",
+      "text": "Batch 4 operator handover. Use a low light meter before the next shift."
+    },
+    {
+      "path": "workshop/start_guide.md",
+      "text": "Open a new checkout. Choose the local operator mode."
+    },
+    {
+      "path": "chatter.md",
+      "text": "start guide start guide start guide; K470 approved. BX7-32 adapter status was mentioned."
+    },
+    {
+      "path": "parts.md",
+      "text": "Long shift record. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. The shift reviewed calibration, temperature, alignment, wear, pressure, seals and access badges. BX7-31 needs the mica adapter."
+    },
+    {
+      "path": "dispatch.md",
+      "text": "The changeover decision requires the copper bracket. Escalate unresolved stock requests."
+    },
+    {
+      "path": "packing.md",
+      "text": "Final packing checklist: paper liner, filler and seal."
+    }
+  ],
+  "queries": [
+    {
+      "query": "Batch 4 K47",
+      "relevant_paths": [
+        "batch-04/accepted-assets.md"
+      ]
+    },
+    {
+      "query": "BX7-31",
+      "relevant_paths": [
+        "parts.md"
+      ]
+    },
+    {
+      "query": "K470",
+      "relevant_paths": [
+        "chatter.md"
+      ]
+    },
+    {
+      "query": "batch 3 K47",
+      "relevant_paths": [
+        "batch-03/accepted-assets.md"
+      ]
+    },
+    {
+      "query": "start guide",
+      "relevant_paths": [
+        "workshop/start_guide.md"
+      ]
+    },
+    {
+      "query": "shift handoff",
+      "relevant_paths": [
+        "batch-04/handoff.md"
+      ]
+    },
+    {
+      "query": "copper bracket",
+      "relevant_paths": [
+        "dispatch.md"
+      ]
+    },
+    {
+      "query": "Which item was declined and what alternative is pending?",
+      "relevant_paths": [
+        "batch-04/accepted-assets.md"
+      ]
+    },
+    {
+      "query": "paper liner",
+      "relevant_paths": [
+        "packing.md"
+      ]
+    },
+    {
+      "query": "BX7-32",
+      "relevant_paths": [
+        "chatter.md"
+      ]
+    }
+  ]
+}

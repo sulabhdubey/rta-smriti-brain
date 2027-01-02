@@ -204,6 +204,10 @@ def test_capture_read_ceiling_is_clamped_to_server_maximum():
         "access_token_value",
         "secret_access_key_material",
         "refreshTokenData",
+        "tenant.clientSecretBytes",
+        "service-connection_string_raw",
+        "legacySetCookieContent",
+        "remote.credentialsText",
     ),
 )
 def test_compound_sensitive_field_values_are_redacted(field_name):

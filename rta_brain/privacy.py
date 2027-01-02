@@ -166,6 +166,12 @@ _SENSITIVE_COMPACT_VALUE_QUALIFIERS = (
     "text",
     "value",
 )
+# Build the fixed suffixes once. Never cache keys supplied by a project.
+_SENSITIVE_QUALIFIED_SUFFIXES = tuple(
+    root + qualifier
+    for root in _SENSITIVE_COMPACT_VALUE_ROOTS
+    for qualifier in _SENSITIVE_COMPACT_VALUE_QUALIFIERS
+)
 
 
 def is_sensitive_field_name(
@@ -179,11 +185,6 @@ def is_sensitive_field_name(
     if SENSITIVE_FIELD_NAME.search(key):
         return True
     compact = re.sub(r"[^a-z0-9]+", "", key.lower())
-    qualified_sensitive_value = any(
-        compact.endswith(root + qualifier)
-        for root in _SENSITIVE_COMPACT_VALUE_ROOTS
-        for qualifier in _SENSITIVE_COMPACT_VALUE_QUALIFIERS
-    )
     return (
         compact in _SENSITIVE_COMPACT_FIELD_NAMES
         or (
@@ -191,7 +192,7 @@ def is_sensitive_field_name(
             and compact in _SENSITIVE_COMPACT_CONTAINER_NAMES
         )
         or compact.endswith(_SENSITIVE_COMPACT_FIELD_SUFFIXES)
-        or qualified_sensitive_value
+        or compact.endswith(_SENSITIVE_QUALIFIED_SUFFIXES)
     )
 
 

@@ -3,6 +3,18 @@
 A project can be searchable while its next step is unsafe. For example, an export
 can exist in an accepted folder while the person reviewing it has not approved it.
 
+## Recover a decision
+
+From v1.1.0-alpha.16, try a specific item or batch ID, then ask what failed
+and which alternative is under review. Check the returned excerpt and revision.
+A proposal is not an approval. If the result is insufficient, verify that the
+source is indexed and permitted for this host. Do not raise the privacy ceiling
+to force an answer. An MCP client cannot use a private checkpoint as a source
+of shared decision text.
+
+On re-ingestion, long paragraphs continue across chunks within the existing
+80-chunk cap. Upgrading alone does not restore text missing from an older index.
+
 ## Start with a read
 
 The preview, record review, revision target and verification budget options

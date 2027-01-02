@@ -9,6 +9,7 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from .context import candidate_window
 from .db import latest_checkpoint, search
 
 RETRIEVAL_SCHEMA = "rta-smriti.progressive-retrieval/v1"
@@ -503,7 +504,7 @@ class ProgressiveRetriever:
             conn,
             query,
             project=project,
-            limit=limit,
+            limit=candidate_window(limit),
             record_recall=False,
         )
         ceiling = _privacy_rank(privacy_ceiling)
@@ -566,6 +567,11 @@ class ProgressiveRetriever:
                     "privacy_class": privacy_class,
                 }
             )
+        # Preserve the original per-kind cap, but spend it on visible records.
+        descriptors = [
+            descriptor for kind in ("memory", "chunk", "truth")
+            for descriptor in [d for d in descriptors if d["kind"] == kind][:limit]
+        ]
         bound, references, child_filtered = self._bind_descriptors(
             conn, project, result, descriptors, privacy_ceiling
         )
