@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import recall
 from .embeddings import cosine_similarity, create_provider
 from .ingest import (
     _lexical_root_for_candidate,
@@ -71,7 +72,7 @@ QUERY_STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "in", "is", "it",
     "of", "on", "or", "that", "the", "this", "to", "what", "when", "where", "which", "with",
     "code", "explain", "file", "files", "focused", "next", "prepare",
-    "safest", "step", "task",
+    "safest", "step", "task", "why", "was", "were", "did", "does", "who",
 }
 GENERIC_TASK_TERMS = {
     "add", "analyze", "begin", "build", "check", "complete", "continue", "create",
@@ -2820,7 +2821,7 @@ def query_to_fts(query: str) -> str:
         seen.add(lowered)
         meaningful.append(token)
     selected = meaningful or tokens[:4]
-    return " OR ".join(selected[:8])
+    return recall.fts_terms(query, selected)
 
 
 def retrieval_relevance(query: str, project: str, results: dict) -> dict:
@@ -2862,7 +2863,10 @@ def retrieval_relevance(query: str, project: str, results: dict) -> dict:
     for token in tuple(evidence_tokens):
         evidence_tokens.update(part for part in re.split(r"[-_]", token) if part)
 
-    matched = [term for term in meaningful if term in evidence_tokens]
+    evidence = "\n".join(evidence_parts[1:])
+    evidence_tokens.update(recall.identifiers(evidence))
+    concepts = {recall.canonical(token) for token in evidence_tokens}
+    matched = [term for term in meaningful if recall.canonical(term) in concepts]
     distinctive = []
     for token in raw_tokens:
         lowered = token.casefold()
@@ -2881,7 +2885,10 @@ def retrieval_relevance(query: str, project: str, results: dict) -> dict:
             distinctive.append(lowered)
     missing_distinctive = [
         term for term in distinctive if term not in evidence_tokens
+        and not (term.isalpha() and recall.canonical(term) in concepts)
     ]
+    missing_batches = recall.batches(query) - recall.batches(evidence)
+    missing_distinctive.extend(f"{kind}-{number}" for kind, number in sorted(missing_batches))
     evidence_count = sum(
         len(results.get(name, [])) for name in ("memories", "chunks", "truth")
     )
@@ -2892,6 +2899,8 @@ def retrieval_relevance(query: str, project: str, results: dict) -> dict:
         state, reason = "insufficient", "no_retrieved_evidence"
     elif missing_distinctive:
         state, reason = "insufficient", "missing_distinctive_task_anchor"
+    elif not recall.decision_supported(query, results):
+        state, reason = "insufficient", "missing_operational_evidence"
     elif len(meaningful) >= 4 and len(matched) / len(meaningful) < 0.25:
         state, reason = "insufficient", "low_query_coverage"
     else:
@@ -3139,7 +3148,8 @@ def search(
     use_hybrid = (provider_name != "none") if hybrid is None else bool(hybrid and provider_name != "none")
     project_count = int(conn.execute("SELECT COUNT(*) AS count FROM projects").fetchone()["count"])
     consequential_source_query = _is_consequential_source_query(query)
-    operational_query = _operational_query(query)
+    exact_ids = recall.identifiers(query)
+    operational_query = _operational_query(query) or bool(exact_ids or recall.batches(query))
     candidate_limit = (
         min(5000, max(512, limit * 64))
         if project_count > 1 or consequential_source_query
@@ -3148,18 +3158,19 @@ def search(
 
     memory_candidates = conn.execute(
         """
-        SELECT memory_id, project_id, bm25(memory_fts) AS rank
+        SELECT m.id AS memory_id, m.project_id, bm25(memory_fts) AS rank
         FROM memory_fts
-        WHERE memory_fts MATCH ?
+        JOIN memories m ON m.id=memory_fts.memory_id AND m.project_id=memory_fts.project_id
+        LEFT JOIN memory_provenance mp ON mp.memory_id=m.id
+        WHERE memory_fts MATCH ? AND (? IS NULL OR m.project_id=?)
+          AND m.status IN ('active','pinned')
+          AND coalesce(mp.verification_status, 'unverified') NOT IN ('stale', 'failed')
         ORDER BY rank
         LIMIT ?
         """,
-        (fts_query, max(64, candidate_limit)),
+        (fts_query, project_id, project_id, max(64, candidate_limit)),
     ).fetchall()
-    selected_memories = [
-        row for row in memory_candidates
-        if project_id is None or int(row["project_id"]) == project_id
-    ][:limit]
+    selected_memories = memory_candidates[:max(64, limit)]
     memories = []
     if selected_memories:
         memory_ids = [int(row["memory_id"]) for row in selected_memories]
@@ -3190,21 +3201,36 @@ def search(
                 attach_memory_provenance(item)
                 item["rank"] = candidate["rank"]
                 memories.append(item)
+        if operational_query or consequential_source_query:
+            memories.sort(key=lambda item: (
+                (item.get("provenance") or {}).get("verification_status") != "verified",
+                item["rank"], -item["id"],
+            ))
+        memories = memories[:limit]
 
+    desired = recall.concepts(query) & {"rejected", "alternative", "pending", "decision", "blocked"}
     chunk_candidates = conn.execute(
         """
         SELECT chunk_fts.chunk_id, chunk_fts.project_id, chunk_fts.path,
+               CASE WHEN ? THEN substr(c.text, 1, 2400) END AS passage,
                c.hash AS chunk_hash, s.hash AS source_hash,
                bm25(chunk_fts) AS rank
         FROM chunk_fts
         JOIN chunks c ON c.id = chunk_fts.chunk_id
         JOIN sources s ON s.id = c.source_id
-        WHERE chunk_fts MATCH ?
+        WHERE chunk_fts MATCH ? AND (? IS NULL OR s.project_id=?)
+          AND s.project_id=chunk_fts.project_id AND s.id=chunk_fts.source_id
         ORDER BY rank
         LIMIT ?
         """,
-        (fts_query, candidate_limit),
+        (bool(desired and exact_ids), fts_query, project_id, project_id, candidate_limit),
     ).fetchall()
+    # Several overlapping chunks can mention one identifier. Rank the displayed
+    # passage before collapsing each source to its single best hit.
+    coverage = {
+        row["chunk_id"]: len(desired & recall.concepts(recall.excerpt(row["passage"], query, 320)))
+        for row in chunk_candidates if row["passage"]
+    }
     project_chunks = [
         row for row in chunk_candidates
         if project_id is None or int(row["project_id"]) == project_id
@@ -3233,12 +3259,32 @@ def search(
             if _source_authority_score(str(row["path"] or ""), query) > 0:
                 by_chunk_id.setdefault(int(row["chunk_id"]), row)
         project_chunks = list(by_chunk_id.values())
-    if consequential_source_query or operational_query:
+    title_scores = {}
+    if project_id is not None and not exact_ids and not recall.batches(query):
+        words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in QUERY_STOP_WORDS]
+        hits = recall.document_hits(conn, project_id, words)
+        if hits:
+            placeholders = ",".join("?" for _ in hits)
+            titles = conn.execute(
+                f"""SELECT c.id AS chunk_id, s.id AS source_id, s.project_id, s.title AS path,
+                           c.hash AS chunk_hash, s.hash AS source_hash, 1000000.0 AS rank
+                    FROM sources s JOIN chunks c ON c.source_id=s.id AND c.ordinal=0
+                    WHERE s.project_id=? AND s.id IN ({placeholders})""", (project_id, *hits),
+            )
+            found = {row["path"] for row in project_chunks}
+            for row in titles:
+                title_scores[row["path"]] = hits[row["source_id"]]
+                if row["path"] not in found:
+                    project_chunks.append(row)
+    if consequential_source_query or operational_query or title_scores:
         project_chunks = sorted(
             project_chunks,
             key=lambda row: (
+                recall.historical(row["path"] or ""),
                 -_operational_priority(str(row["path"] or ""), query) if operational_query else 0,
                 -_source_authority_score(str(row["path"] or ""), query),
+                -title_scores.get(row["path"], 0),
+                -coverage.get(row["chunk_id"], 0),
                 float(row["rank"]),
                 str(row["path"] or ""),
             ),
@@ -3255,7 +3301,7 @@ def search(
             int(row["id"]): dict(row)
             for row in conn.execute(
                 f"""
-                SELECT c.id, p.name AS project, substr(c.text, 1, 500) AS text,
+                SELECT c.id, p.name AS project, c.text AS text,
                        s.hash AS source_hash, s.metadata_json AS source_metadata_json
                 FROM chunks c
                 JOIN sources s ON s.id = c.source_id
@@ -3271,6 +3317,7 @@ def search(
                 item["privacy_class"] = _graph_metadata_privacy_class(
                     item.pop("source_metadata_json", None)
                 )
+                item["text"] = recall.excerpt(item["text"], query, 500)
                 item["path"] = candidate["path"]
                 item["rank"] = candidate["rank"]
                 item["chunk_hash"] = candidate["chunk_hash"]
@@ -3284,7 +3331,8 @@ def search(
         "canonical_source_reranking": consequential_source_query,
         "current_source_selection": current_source_selection,
     }
-    if use_hybrid and project_id is not None:
+    # Exact identifiers require a lexical match. Avoid decoding the vector table for them.
+    if use_hybrid and project_id is not None and not exact_ids:
         query_only = bool(conn.execute("PRAGMA query_only").fetchone()[0])
         provider = create_provider(
             provider_name,
@@ -3339,8 +3387,11 @@ def search(
         chunks = sorted(
             hybrid_candidates,
             key=lambda item: (
+                recall.historical(item["path"]) if operational_query or consequential_source_query else False,
                 -_operational_priority(str(item["path"]), query)
                 if operational_query and item.get("rank") is not None else 0,
+                -item.get("source_authority_score", 0),
+                -title_scores.get(item["path"], 0),
                 -item["hybrid_score"], str(item["path"]),
             ),
         )[:limit]

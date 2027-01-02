@@ -446,20 +446,35 @@ def extract_terms(text: str) -> list[str]:
 
 
 def chunk_text(text: str, max_chars: int = 1800) -> list[str]:
+    if max_chars < 1:
+        raise ValueError("max_chars must be positive")
     paragraphs = [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
     chunks = []
     current = ""
     for paragraph in paragraphs or [text.strip()]:
-        if not current:
-            current = paragraph
-        elif len(current) + len(paragraph) + 2 <= max_chars:
-            current = f"{current}\n\n{paragraph}"
-        else:
-            chunks.append(current[:max_chars])
-            current = paragraph
+        if current and len(current) + len(paragraph) + 2 > max_chars:
+            chunks.append(current)
+            if len(chunks) == 80:
+                return chunks
+            current = ""
+        # Long lists and tables are a single Markdown paragraph. Prefer complete
+        # rows, then words; hard-split only if no nearby boundary exists.
+        offset = 0
+        while len(paragraph) - offset > max_chars:
+            end = offset + max_chars
+            for separator in ("\n", " "):
+                cut = paragraph.rfind(separator, offset + max_chars // 2, end)
+                if cut >= 0:
+                    end = cut + 1
+                    break
+            chunks.append(paragraph[offset:end])
+            if len(chunks) == 80:
+                return chunks
+            offset = end
+        current = (current + "\n\n" if current else "") + paragraph[offset:]
     if current:
-        chunks.append(current[:max_chars])
-    return chunks[:80]
+        chunks.append(current)
+    return chunks
 
 
 def build_file_record(
