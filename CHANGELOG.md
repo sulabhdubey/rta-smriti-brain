@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0-alpha.16] - 2027-01-02
+
+- Improve item and batch recall, decision paraphrases and current-source ranking.
+- Keep long paragraph tails within the existing chunk limit on re-ingestion.
+- Mask multiline checkpoint fields before MCP formatting and read continuations without a writer.
+- Add a fictional recall fixture and test installed upgrades and rollback against alpha.15.
+
 ## [1.1.0-alpha.15] - 2026-12-30
 
 - Compare local revision targets and check selected source hashes before using a matching index.

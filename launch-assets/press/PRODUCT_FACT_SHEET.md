@@ -2,11 +2,12 @@
 
 **Category:** Open-source developer tool, local AI project memory
 
-**Current public prerelease:** [`v1.1.0-alpha.15`](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.15) (`1.1.0a15` package metadata).
+**Current public prerelease:** [`v1.1.0-alpha.16`](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.16) (`1.1.0a16` package metadata).
 
-**Current update:** Project Passport checks the intended revision, shows
-discrepancies between files and work records, and rechecks the checkout before
-sharing a handoff. Preview is read-only. A task check never grants approval.
+**Current update:** Find a decision by item ID or by asking what failed and
+what alternative was proposed. MCP responses withhold private checkpoint text.
+Project Passport checks the intended revision before sharing a handoff.
+Retrieving a decision does not grant approval.
 
 **Agent setup:** Unified Agent Setup connects reviewed host configuration,
 consented prompt/reply capture and bounded session recall for Codex and Claude

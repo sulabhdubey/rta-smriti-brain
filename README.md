@@ -12,13 +12,16 @@ decisions, evidence, and the exact state needed to continue work without retelli
 [![Release](https://img.shields.io/github/v/release/sulabhdubey/rta-smriti-brain?include_prereleases&label=release)](https://github.com/sulabhdubey/rta-smriti-brain/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
 
-[**Install**](#ten-minute-start) | [**Current release**](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.15) | [**Live website**](https://sulabhdubey.github.io/rta-smriti-brain/) | [**Documentation**](#documentation) | [**Discussions**](https://github.com/sulabhdubey/rta-smriti-brain/discussions)
+[**Install**](#ten-minute-start) | [**Current release**](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.16) | [**Live website**](https://sulabhdubey.github.io/rta-smriti-brain/) | [**Documentation**](#documentation) | [**Discussions**](https://github.com/sulabhdubey/rta-smriti-brain/discussions)
 
 > **Independent coverage:** [Featured on The Next New Thing](https://www.youtube.com/watch?v=AWzzmrCPe-A&t=1350s)
 
 ## Verified Operational Continuity
 
-**Current release: v1.1.0-alpha.15.** [Verified Operational Continuity](docs/VERIFIED_OPERATIONAL_CONTINUITY.md)
+**Current release: v1.1.0-alpha.16.** Ask what failed and which alternative is
+still under review, or search by item ID. [See what changed](docs/RELEASE_NOTES_v1.1.0-alpha.16.md).
+
+[Verified Operational Continuity](docs/VERIFIED_OPERATIONAL_CONTINUITY.md)
 checks whether you are resuming on the right revision. In **Project Passport**,
 preview blockers, compare files with acceptance records and verify a task before
 continuing. A stopped check never counts as a pass. Copying or downloading a
@@ -45,7 +48,7 @@ at session start with separate project/host consent.
 Capture and encrypted collaboration remain separately opt-in.
 Start with the [isolated Windows pilot guide](docs/PILOT_GUIDE.md).
 
-> **Current maturity:** `v1.1.0-alpha.15` is an advanced early-adopter release for Windows,
+> **Current maturity:** `v1.1.0-alpha.16` is an advanced early-adopter release for Windows,
 > macOS, and Linux. It is useful for real projects, but it is not yet presented as a
 > broadly supported production platform. Read the bounded
 > [release verification record](docs/RELEASE_VERIFICATION.md).
@@ -249,7 +252,7 @@ sessions exist, and opens an authorized local console. Use `--no-continuity` on 
 without local Codex sessions.
 
 Prefer a standalone binary? Download the Windows, macOS, or Linux artifact and its SBOM
-from the [`v1.1.0-alpha.15` release](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.15),
+from the [`v1.1.0-alpha.16` release](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.16),
 then verify it against `SHA256SUMS.txt`.
 
 ## Private By Default
@@ -330,7 +333,7 @@ limits, and remaining external-host gates are recorded in
 | [Cross-Agent Continuity](docs/CROSS_AGENT_CONTINUITY.md) | Opt-in Codex and Claude Code handoffs, consent, and revocation |
 | [Explainable Change Impact](docs/change-impact.md) | Indexed relationship traces and a reviewed evidence handoff |
 | [Unified Agent Setup](docs/AGENT_SETUP.md) | Consented capture-to-recall setup, pause/removal and native-host limits |
-| [Release notes](docs/RELEASE_NOTES_v1.1.0-alpha.15.md) | Verified Operational Continuity, upgrade steps and limits |
+| [Release notes](docs/RELEASE_NOTES_v1.1.0-alpha.16.md) | Project recall, upgrade steps and limits |
 | [Release verification](docs/RELEASE_VERIFICATION.md) | Tests, artifacts, checksums, security evidence, and limits |
 | [Contributing](CONTRIBUTING.md) | A practical first contribution path |
 

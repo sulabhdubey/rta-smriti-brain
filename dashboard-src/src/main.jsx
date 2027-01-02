@@ -2246,7 +2246,7 @@ function App() {
           </div>
           <div>
             <h1>Rta-Smriti Brain</h1>
-            <span>v1.1.0-alpha.15 Operator Console</span>
+            <span>v1.1.0-alpha.16 Operator Console</span>
           </div>
         </div>
         <div className="topStatus">

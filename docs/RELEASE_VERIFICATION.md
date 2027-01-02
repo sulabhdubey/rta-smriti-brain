@@ -1,5 +1,16 @@
 # Release Verification
 
+## v1.1.0-alpha.16 Verification
+
+The [versioned release receipt](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.16)
+is the reference for the exact tag, hosted runs, artifact checksums and provenance.
+Upgrade, rollback and reupgrade use the pinned alpha.15 commit. The
+[fictional workshop](../benchmarks/operational-recall-v1.json) tests ten
+queries in lexical and local hash-hybrid modes. Reproduce with
+`python -m pytest -q tests/test_recall_reliability.py`. These checks do not
+measure recall on independent user data. Native Claude capture/recall and
+cross-host handoff remain unverified.
+
 ## v1.1.0-alpha.15 Verification
 
 See the [versioned release receipt](https://github.com/sulabhdubey/rta-smriti-brain/releases/tag/v1.1.0-alpha.15)
